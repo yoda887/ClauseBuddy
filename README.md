@@ -6,12 +6,12 @@
 
 ## Установка и обновления
 
-- Готовые файлы — в [выпусках](https://github.com/yoda887/ClauseBuddy/releases).
+- Готовые файлы последней версии — в папке [`dist/`](dist): `dist/vX.Y.Z/`.
 - Первая установка: `ClauseBuddy_Core.dotm` в папку автозагрузки Word, страницы
   (`*.html`, `clause-parser.js`) в папку ClauseBuddy, панель — `install_admin.cmd`
   (права администратора, см. `README_IT.txt`).
 - Начиная с версии 1.3.1 ClauseBuddy сам проверяет последний выпуск
-  (`releases/latest/download/manifest.txt`) и предлагает обновиться; файлы сверяются по SHA-256.
+  (`dist/manifest.txt`) и предлагает обновиться; файлы берёт из `dist/vX.Y.Z/` и сверяет по SHA-256.
 
 ## Состав
 
@@ -20,7 +20,8 @@
 | `vba/` | исходные тексты модулей VBA шаблона `ClauseBuddy_Core.dotm` |
 | `html/` | страницы библиотеки, редактора и вставки (IE11) |
 | `pane/` | исходник панели `ClauseBuddyPane.cs` и установщики |
-| `tools/make_release.py` | сборка файлов выпуска и `manifest.txt` |
+| `dist/` | опубликованные версии и `manifest.txt` последней |
+| `tools/make_release.py` | публикация версии в `dist/` |
 
 ## manifest.txt
 

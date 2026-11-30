@@ -1,3 +1,4 @@
 *.html -text
 *.cmd -text
 *.vba -text
+dist/** -text

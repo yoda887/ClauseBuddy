@@ -1,13 +1,13 @@
 ' Module: AddonUpdate
-' Обновление ClauseBuddy на всех компьютерах из выпусков (Releases) GitHub: GH_REPO.
-'
-' Выпуск vX.Y.Z содержит файлы комплекта и manifest.txt:
+' Обновление ClauseBuddy на всех компьютерах из репозитория GitHub GH_REPO (публичный):
+'   dist/manifest.txt   - описание последней версии;
+'   dist/vX.Y.Z/<файл>  - файлы этой версии (папка версии не меняется после публикации).
+' manifest.txt:
 '   version=1.3.1
 '   pane=1.2
 '   notes=Что нового (\n - перенос строки)
 '   file=имя|вид|размер|sha256        (вид: template / page / pane)
-' Последний выпуск: https://github.com/<GH_REPO>/releases/latest/download/manifest.txt
-' (без API GitHub - нет ограничения на число запросов).
+' Файлы читаются с raw.githubusercontent.com (без API GitHub - нет ограничения на число запросов).
 '
 ' Проверка: через 30 с после запуска Word, при открытии библиотеки и раз в CHECK_HOURS часов.
 ' Обновление (только по кнопке пользователя): файлы скачиваются и сверяются по SHA-256 из manifest.txt;
@@ -139,7 +139,7 @@ Public Function CheckNow(ByVal interactive As Boolean) As String
     Dim st As Long, data() As Byte, txt As String, lines() As String, i As Long, p() As String
     Dim d As Object, files As Collection, k As String, v As String, eq As Long
     lastCheck = Now
-    If Not HttpGet(BaseUrl() & "/latest/download/manifest.txt", st, data) Then
+    If Not HttpGet(BaseUrl() & "manifest.txt", st, data) Then
         CheckNow = "Не удалось проверить обновления: нет связи с github.com"
         Exit Function
     End If
@@ -184,10 +184,10 @@ Public Function CheckNow(ByVal interactive As Boolean) As String
 End Function
 
 Private Function BaseUrl() As String
-    BaseUrl = "https://github.com/" & GH_REPO & "/releases"
+    BaseUrl = "https://raw.githubusercontent.com/" & GH_REPO & "/main/dist/"
 End Function
 
-' GET с переходами (github.com -> objects.githubusercontent.com); False - нет связи
+' GET; False - нет связи
 Private Function HttpGet(ByVal url As String, ByRef status As Long, ByRef data() As Byte) As Boolean
     Dim x As Object
     On Error GoTo NoNet
@@ -349,7 +349,7 @@ End Function
 ' f = Array(имя, вид, размер, sha256). "" - успешно
 Private Function Download(ByVal f As Variant, ByRef data() As Byte) As String
     Dim st As Long
-    If Not HttpGet(BaseUrl() & "/download/v" & avail("version") & "/" & f(0), st, data) Then
+    If Not HttpGet(BaseUrl() & "v" & avail("version") & "/" & f(0), st, data) Then
         Download = f(0) & ": нет связи с github.com": Exit Function
     End If
     If st <> 200 Then Download = f(0) & ": HTTP " & st: Exit Function

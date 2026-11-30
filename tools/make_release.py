@@ -1,6 +1,8 @@
-# Собирает файлы выпуска GitHub: файлы комплекта + manifest.txt (версия, панель, что нового, SHA-256)
+# Публикация версии: файлы в dist/vX.Y.Z/ и dist/manifest.txt (версия, панель, что нового, SHA-256).
+# Запуск из корня репозитория: python tools/make_release.py 1.3.2 1.2 "Что нового"; затем commit и push.
 import hashlib, os, shutil, sys
-ver, pane, notes, out = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+ver, pane, notes = sys.argv[1], sys.argv[2], sys.argv[3]
+out = os.path.join('dist', 'v' + ver)          # файлы версии; dist/manifest.txt - последняя версия
 src = {
  'ClauseBuddy_Core.dotm': ('build/ClauseBuddy_Core.dotm', 'template'),
  'template.html': ('html/template.html', 'page'),
@@ -20,5 +22,6 @@ for name, (path, kind) in src.items():
     data = open(path, 'rb').read()
     open(os.path.join(out, name), 'wb').write(data)
     lines.append('file=%s|%s|%d|%s' % (name, kind, len(data), hashlib.sha256(data).hexdigest()))
-open(os.path.join(out, 'manifest.txt'), 'w', encoding='utf-8', newline='\r\n').write('\n'.join(lines) + '\n')
+for m in (os.path.join(out, 'manifest.txt'), os.path.join('dist', 'manifest.txt')):
+    open(m, 'w', encoding='utf-8', newline='\r\n').write('\n'.join(lines) + '\n')
 print('\n'.join(lines))
