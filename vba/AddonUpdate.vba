@@ -1,0 +1,457 @@
+' Module: AddonUpdate
+' Обновление ClauseBuddy на всех компьютерах из выпусков (Releases) GitHub: GH_REPO.
+'
+' Выпуск vX.Y.Z содержит файлы комплекта и manifest.txt:
+'   version=1.3.1
+'   pane=1.2
+'   notes=Что нового (\n - перенос строки)
+'   file=имя|вид|размер|sha256        (вид: template / page / pane)
+' Последний выпуск: https://github.com/<GH_REPO>/releases/latest/download/manifest.txt
+' (без API GitHub - нет ограничения на число запросов).
+'
+' Проверка: через 30 с после запуска Word, при открытии библиотеки и раз в CHECK_HOURS часов.
+' Обновление (только по кнопке пользователя): файлы скачиваются и сверяются по SHA-256 из manifest.txt;
+'   страницы (HTML/JS) заменяются сразу; шаблон и панель ставятся после закрытия Word
+'   (apply.cmd ждёт выхода из Word; панель ставится с запросом прав администратора).
+Option Explicit
+
+Public Const ADDON_VERSION As String = "1.3.1"     ' версия этого шаблона (= manifest.txt выпуска)
+Public Const GH_REPO As String = "yoda887/ClauseBuddy"
+
+Private Const CHECK_HOURS As Long = 6
+Private Const REG_APP As String = "ClauseBuddy"
+Private Const REG_UPD As String = "Update"
+Private Const STARTUP_MACRO As String = "ClauseBuddyCore.AddonUpdate.StartupCheck"
+
+#If VBA7 Then
+Private Declare PtrSafe Function BCryptOpenAlgorithmProvider Lib "bcrypt.dll" (ByRef phAlgorithm As LongPtr, ByVal pszAlgId As LongPtr, ByVal pszImplementation As LongPtr, ByVal dwFlags As Long) As Long
+Private Declare PtrSafe Function BCryptCloseAlgorithmProvider Lib "bcrypt.dll" (ByVal hAlgorithm As LongPtr, ByVal dwFlags As Long) As Long
+Private Declare PtrSafe Function BCryptCreateHash Lib "bcrypt.dll" (ByVal hAlgorithm As LongPtr, ByRef phHash As LongPtr, ByVal pbHashObject As LongPtr, ByVal cbHashObject As Long, ByVal pbSecret As LongPtr, ByVal cbSecret As Long, ByVal dwFlags As Long) As Long
+Private Declare PtrSafe Function BCryptHashData Lib "bcrypt.dll" (ByVal hHash As LongPtr, ByVal pbInput As LongPtr, ByVal cbInput As Long, ByVal dwFlags As Long) As Long
+Private Declare PtrSafe Function BCryptFinishHash Lib "bcrypt.dll" (ByVal hHash As LongPtr, ByVal pbOutput As LongPtr, ByVal cbOutput As Long, ByVal dwFlags As Long) As Long
+Private Declare PtrSafe Function BCryptDestroyHash Lib "bcrypt.dll" (ByVal hHash As LongPtr) As Long
+#Else
+Private Declare Function BCryptOpenAlgorithmProvider Lib "bcrypt.dll" (ByRef phAlgorithm As Long, ByVal pszAlgId As Long, ByVal pszImplementation As Long, ByVal dwFlags As Long) As Long
+Private Declare Function BCryptCloseAlgorithmProvider Lib "bcrypt.dll" (ByVal hAlgorithm As Long, ByVal dwFlags As Long) As Long
+Private Declare Function BCryptCreateHash Lib "bcrypt.dll" (ByVal hAlgorithm As Long, ByRef phHash As Long, ByVal pbHashObject As Long, ByVal cbHashObject As Long, ByVal pbSecret As Long, ByVal cbSecret As Long, ByVal dwFlags As Long) As Long
+Private Declare Function BCryptHashData Lib "bcrypt.dll" (ByVal hHash As Long, ByVal pbInput As Long, ByVal cbInput As Long, ByVal dwFlags As Long) As Long
+Private Declare Function BCryptFinishHash Lib "bcrypt.dll" (ByVal hHash As Long, ByVal pbOutput As Long, ByVal cbOutput As Long, ByVal dwFlags As Long) As Long
+Private Declare Function BCryptDestroyHash Lib "bcrypt.dll" (ByVal hHash As Long) As Long
+#End If
+
+Private lastCheck As Date
+Private avail As Object          ' Dictionary: version, pane, notes, files (Collection of Array(имя, вид, размер, sha, частей))
+Private busy As Boolean
+
+' ==========================================
+' ВЕРСИИ
+' ==========================================
+' <0 - a старше b, 0 - равны, >0 - a новее b
+Public Function CompareVersions(ByVal a As String, ByVal b As String) As Long
+    Dim pa() As String, pb() As String, i As Long, n As Long, x As Long, y As Long
+    pa = Split(Trim$(a) & ".0.0.0", ".")
+    pb = Split(Trim$(b) & ".0.0.0", ".")
+    n = 3
+    For i = 0 To n
+        x = Val(pa(i)): y = Val(pb(i))
+        If x <> y Then CompareVersions = IIf(x > y, 1, -1): Exit Function
+    Next i
+End Function
+
+Private Function PaneVersion() As String
+    Dim api As Object
+    On Error Resume Next
+    Set api = Utils.PaneApi()
+    If Not api Is Nothing Then PaneVersion = CStr(api.Version())
+    If PaneVersion = "" And Not api Is Nothing Then PaneVersion = "1.0"
+    Err.Clear
+End Function
+
+Private Function NeedTemplate() As Boolean
+    If avail Is Nothing Then Exit Function
+    NeedTemplate = (CompareVersions(avail("version"), ADDON_VERSION) > 0)
+End Function
+
+' Панель обновляется, только если она установлена и старше нужной
+Private Function NeedPane() As Boolean
+    Dim cur As String
+    If avail Is Nothing Then Exit Function
+    If avail("pane") = "" Then Exit Function
+    cur = PaneVersion()
+    If cur = "" Then Exit Function
+    NeedPane = (CompareVersions(cur, avail("pane")) < 0)
+End Function
+
+Private Function Snoozed(ByVal ver As String) As Boolean
+    Dim s As String, p As Long
+    s = GetSetting(REG_APP, REG_UPD, "Snooze", "")
+    p = InStr(s, "|")
+    If p = 0 Then Exit Function
+    If Left$(s, p - 1) <> ver Then Exit Function
+    Snoozed = (Now < CDate(Val(Mid$(s, p + 1))))
+End Function
+
+Public Sub Snooze(ByVal ver As String)
+    SaveSetting REG_APP, REG_UPD, "Snooze", ver & "|" & Replace(CStr(CDbl(Now + 1)), ",", ".")
+End Sub
+
+Private Function OfferKey() As String
+    If avail Is Nothing Then Exit Function
+    OfferKey = avail("version") & "/" & avail("pane")
+End Function
+
+' ==========================================
+' ПРОВЕРКА
+' ==========================================
+' Сразу после запуска Word (из AutoExec): через 30 с, когда Word уже открылся
+Public Sub ScheduleStartupCheck()
+    On Error Resume Next
+    Application.OnTime When:=Now + TimeSerial(0, 0, 30), Name:=STARTUP_MACRO
+End Sub
+
+Public Sub StartupCheck()
+    On Error GoTo Done
+    ResumePending
+    CheckNow False
+    If NeedTemplate() Or NeedPane() Then
+        If Snoozed(OfferKey()) Then Exit Sub
+        If MsgBox(OfferText() & vbCrLf & vbCrLf & "Обновить сейчас?" & vbCrLf & _
+                  "(«Нет» - напомнить завтра; обновить можно и позже: Инструменты > Обновления ClauseBuddy)", _
+                  vbYesNo + vbInformation, "ClauseBuddy - доступно обновление") = vbYes Then
+            MsgBox ApplyUpdate(), vbInformation, "ClauseBuddy"
+        Else
+            Snooze OfferKey()
+        End If
+    End If
+Done:
+End Sub
+
+' Из фоновой проверки и при открытии библиотеки: не чаще раза в CHECK_HOURS часов
+Public Sub Tick()
+    If busy Then Exit Sub
+    If lastCheck <> 0 And DateDiff("n", lastCheck, Now) < CHECK_HOURS * 60 Then Exit Sub
+    CheckNow False
+    If (NeedTemplate() Or NeedPane()) And Not Snoozed(OfferKey()) Then Utils.LibraryScript "showUpdate('" & Utils.EscapeJsString(BannerJson(False)) & "');"
+End Sub
+
+' Читает meta/addon. Возвращает текст для пользователя
+Public Function CheckNow(ByVal interactive As Boolean) As String
+    Dim st As Long, data() As Byte, txt As String, lines() As String, i As Long, p() As String
+    Dim d As Object, files As Collection, k As String, v As String, eq As Long
+    lastCheck = Now
+    If Not HttpGet(BaseUrl() & "/latest/download/manifest.txt", st, data) Then
+        CheckNow = "Не удалось проверить обновления: нет связи с github.com"
+        Exit Function
+    End If
+    If st = 404 Then
+        Set avail = Nothing
+        CheckNow = "Опубликованных версий пока нет. Установлена версия " & ADDON_VERSION & "."
+        Exit Function
+    End If
+    If st <> 200 Then CheckNow = "Не удалось проверить обновления (HTTP " & st & ").": Exit Function
+    txt = Replace(CloudSync.Utf8Text(data), vbCr, "")
+    If Left$(txt, 1) = ChrW(&HFEFF) Then txt = Mid$(txt, 2)
+    Set d = CreateObject("Scripting.Dictionary")
+    d("version") = "": d("pane") = "": d("notes") = ""
+    Set files = New Collection
+    lines = Split(txt, vbLf)
+    For i = 0 To UBound(lines)
+        eq = InStr(lines(i), "=")
+        If eq > 0 Then
+            k = LCase$(Trim$(Left$(lines(i), eq - 1)))
+            v = Trim$(Mid$(lines(i), eq + 1))
+            Select Case k
+                Case "version", "pane": d(k) = v
+                Case "notes": d("notes") = Replace(v, "\n", vbLf)
+                Case "file"
+                    p = Split(v, "|")
+                    If UBound(p) >= 3 Then files.Add Array(p(0), p(1), CLng(Val(p(2))), LCase$(p(3)))
+            End Select
+        End If
+    Next i
+    Set d("files") = files
+    If d("version") = "" Then
+        CheckNow = "manifest.txt последнего выпуска повреждён (нет версии)."
+        Exit Function
+    End If
+    Set avail = d
+    If NeedTemplate() Or NeedPane() Then
+        CheckNow = OfferText()
+    Else
+        CheckNow = "Установлена последняя версия ClauseBuddy: " & ADDON_VERSION & _
+                   IIf(PaneVersion() <> "", ", панель " & PaneVersion(), "") & "."
+    End If
+End Function
+
+Private Function BaseUrl() As String
+    BaseUrl = "https://github.com/" & GH_REPO & "/releases"
+End Function
+
+' GET с переходами (github.com -> objects.githubusercontent.com); False - нет связи
+Private Function HttpGet(ByVal url As String, ByRef status As Long, ByRef data() As Byte) As Boolean
+    Dim x As Object
+    On Error GoTo NoNet
+    Set x = CreateObject("MSXML2.XMLHTTP.6.0")       ' настройки прокси Windows (как у браузера)
+    x.Open "GET", url, False
+    x.setRequestHeader "Cache-Control", "no-cache"
+    x.setRequestHeader "If-Modified-Since", "Sat, 01 Jan 2000 00:00:00 GMT"
+    x.send
+    status = x.status
+    If status = 200 Then data = x.responseBody
+    HttpGet = (status <> 0 And status < 12000)
+    Exit Function
+NoNet:
+    status = 0
+End Function
+
+Private Function OfferText() As String
+    Dim s As String
+    If NeedTemplate() Then
+        s = "Доступна новая версия ClauseBuddy: " & avail("version") & " (у вас " & ADDON_VERSION & ")."
+    Else
+        s = "Нужно обновить панель ClauseBuddy: " & PaneVersion() & " -> " & avail("pane") & "."
+    End If
+    If NeedTemplate() And NeedPane() Then s = s & vbCrLf & "Панель тоже обновится: " & PaneVersion() & " -> " & avail("pane") & "."
+    If avail("notes") <> "" Then s = s & vbCrLf & vbCrLf & "Что нового:" & vbCrLf & avail("notes")
+    OfferText = s
+End Function
+
+' Для полосы в библиотеке
+Public Function BannerJson(ByVal includeCurrent As Boolean) As String
+    Dim s As String
+    If avail Is Nothing Or Not (NeedTemplate() Or NeedPane()) Then
+        BannerJson = "{""none"":true,""current"":" & CloudSync.JsonQuote(ADDON_VERSION) & "}"
+        Exit Function
+    End If
+    s = "{""version"":" & CloudSync.JsonQuote(avail("version")) & _
+        ",""current"":" & CloudSync.JsonQuote(ADDON_VERSION) & _
+        ",""template"":" & IIf(NeedTemplate(), "true", "false") & _
+        ",""pane"":" & IIf(NeedPane(), "true", "false") & _
+        ",""paneFrom"":" & CloudSync.JsonQuote(PaneVersion()) & _
+        ",""paneTo"":" & CloudSync.JsonQuote(avail("pane")) & _
+        ",""key"":" & CloudSync.JsonQuote(OfferKey()) & _
+        ",""notes"":" & CloudSync.JsonQuote(avail("notes")) & "}"
+    BannerJson = s
+End Function
+
+' Библиотека открылась: показать полосу, если есть непросмотренное обновление
+Public Sub SendStatus(ByVal sender As Object)
+    On Error Resume Next
+    If lastCheck = 0 Or DateDiff("n", lastCheck, Now) >= CHECK_HOURS * 60 Then
+        CheckNow False
+    End If
+    If (NeedTemplate() Or NeedPane()) And Not Snoozed(OfferKey()) Then
+        sender.Exec "showUpdate('" & Utils.EscapeJsString(BannerJson(False)) & "');"
+    End If
+End Sub
+
+' ==========================================
+' УСТАНОВКА ОБНОВЛЕНИЯ
+' ==========================================
+Private Function UpdateDir() As String
+    Dim fso As Object, base As String
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    base = Environ$("LOCALAPPDATA")
+    If base = "" Then base = Environ$("TEMP")
+    If Not fso.FolderExists(base & "\ClauseBuddy") Then fso.CreateFolder base & "\ClauseBuddy"
+    If Not fso.FolderExists(base & "\ClauseBuddy\update") Then fso.CreateFolder base & "\ClauseBuddy\update"
+    UpdateDir = base & "\ClauseBuddy\update"
+End Function
+
+Public Function ApplyUpdate() As String
+    Dim fso As Object, f As Variant, data() As Byte, upd As String, stage As String, paneDir As String
+    Dim wantT As Boolean, wantP As Boolean, msg As String, pagesOk As Long, pagesErr As String
+    Dim staged As Collection, item As Variant, dest As String, haveTemplate As Boolean, havePane As Boolean
+    Dim e As String, fileList As Collection
+
+    If busy Then ApplyUpdate = "Обновление уже выполняется.": Exit Function
+    busy = True
+    On Error GoTo Failed
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    msg = CheckNow(False)
+    If avail Is Nothing Then ApplyUpdate = msg: GoTo Finish
+    wantT = NeedTemplate()
+    wantP = NeedPane()
+    If Not wantT And Not wantP Then ApplyUpdate = msg: GoTo Finish
+
+    upd = UpdateDir()
+    stage = upd & "\stage"
+    paneDir = upd & "\pane"
+    If fso.FolderExists(stage) Then fso.DeleteFolder stage, True
+    fso.CreateFolder stage
+    If wantP Then
+        If fso.FolderExists(paneDir) Then fso.DeleteFolder paneDir, True
+        fso.CreateFolder paneDir
+    End If
+
+    ' 1. Скачать и проверить всё нужное (пока ничего не заменяем)
+    Set staged = New Collection
+    Application.StatusBar = "ClauseBuddy: загрузка обновления " & avail("version") & "…"
+    Set fileList = avail("files")
+    For Each f In fileList
+        If ((f(1) = "page" Or f(1) = "template") And wantT) Or (f(1) = "pane" And wantP) Then
+            Application.StatusBar = "ClauseBuddy: загрузка " & f(0) & "…"
+            e = Download(f, data)
+            If e <> "" Then ApplyUpdate = "Обновление не установлено: " & e: GoTo Finish
+            If f(1) = "pane" Then
+                WriteBytes paneDir & "\" & f(0), data
+                havePane = True
+            Else
+                WriteBytes stage & "\" & f(0), data
+                staged.Add f
+                If f(1) = "template" Then haveTemplate = True
+            End If
+        End If
+    Next f
+    If wantT And Not haveTemplate Then ApplyUpdate = "Обновление не установлено: в базе нет файла шаблона.": GoTo Finish
+    If wantP And Not fso.FileExists(paneDir & "\install_admin.cmd") Then wantP = False
+
+    ' 2. Страницы - сразу в папку ClauseBuddy
+    For Each item In staged
+        If item(1) = "page" Then
+            dest = Utils.TemplatePath(item(0))
+            On Error Resume Next
+            fso.CopyFile stage & "\" & item(0), dest, True
+            If Err.Number <> 0 Then
+                pagesErr = pagesErr & vbCrLf & "  " & item(0) & ": " & Err.Description
+            Else
+                pagesOk = pagesOk + 1
+            End If
+            Err.Clear
+            On Error GoTo Failed
+        End If
+    Next item
+    Utils.ResetPageCache
+
+    ' 3. Шаблон и панель - после закрытия Word
+    If wantT Then
+        fso.CopyFile stage & "\ClauseBuddy_Core.dotm", upd & "\ClauseBuddy_Core.dotm", True
+        CloudSync.WriteTextUtf8 upd & "\pending.txt", avail("version") & vbCrLf & MacroContainer.FullName
+    End If
+    WriteApplyScript upd, wantT, wantP
+    Shell "cmd.exe /c """ & upd & "\apply.cmd""", vbHide
+
+    msg = "Обновление " & avail("version") & " загружено и проверено."
+    If pagesOk > 0 Then msg = msg & vbCrLf & "Страницы ClauseBuddy обновлены (" & pagesOk & ")."
+    If pagesErr <> "" Then msg = msg & vbCrLf & "Не удалось заменить страницы (нет прав на папку " & Utils.DataFolder() & "?):" & pagesErr
+    If wantT Then msg = msg & vbCrLf & vbCrLf & "Закройте Word: шаблон обновится автоматически, при следующем запуске будет версия " & avail("version") & "."
+    If wantP Then msg = msg & vbCrLf & "После закрытия Word Windows попросит права администратора, чтобы обновить панель до " & avail("pane") & "."
+    ApplyUpdate = msg
+    Snooze OfferKey()                 ' не напоминать до перезапуска
+    GoTo Finish
+Failed:
+    ApplyUpdate = "Ошибка обновления: " & Err.Description
+Finish:
+    Application.StatusBar = ""
+    busy = False
+End Function
+
+' f = Array(имя, вид, размер, sha256). "" - успешно
+Private Function Download(ByVal f As Variant, ByRef data() As Byte) As String
+    Dim st As Long
+    If Not HttpGet(BaseUrl() & "/download/v" & avail("version") & "/" & f(0), st, data) Then
+        Download = f(0) & ": нет связи с github.com": Exit Function
+    End If
+    If st <> 200 Then Download = f(0) & ": HTTP " & st: Exit Function
+    If ByteCount(data) <> f(2) Then Download = f(0) & ": размер не совпадает": Exit Function
+    If Sha256Hex(data) <> f(3) Then Download = f(0) & ": контрольная сумма SHA-256 не совпадает": Exit Function
+End Function
+
+' Ждёт закрытия Word, ставит шаблон, затем запускает установку панели с правами администратора
+Private Sub WriteApplyScript(ByVal upd As String, ByVal wantT As Boolean, ByVal wantP As Boolean)
+    Dim s As String, src As String, dst As String
+    src = upd & "\ClauseBuddy_Core.dotm"
+    dst = MacroContainer.FullName
+    s = "@echo off" & vbCrLf & "chcp 65001 >nul" & vbCrLf & _
+        "set ""LOG=" & upd & "\apply.log""" & vbCrLf & _
+        "echo %date% %time% ждём закрытия Word >> ""%LOG%""" & vbCrLf & _
+        "set /a n=0" & vbCrLf & _
+        ":wait" & vbCrLf & _
+        "tasklist /FI ""IMAGENAME eq WINWORD.EXE"" 2>nul | find /I ""WINWORD.EXE"" >nul" & vbCrLf & _
+        "if errorlevel 1 goto go" & vbCrLf & _
+        "set /a n+=1" & vbCrLf & _
+        "if %n% GEQ 8640 exit /b 1" & vbCrLf & _
+        "ping -n 6 127.0.0.1 >nul" & vbCrLf & _
+        "goto wait" & vbCrLf & _
+        ":go" & vbCrLf & _
+        "ping -n 3 127.0.0.1 >nul" & vbCrLf
+    If wantT Then
+        s = s & "if exist """ & src & """ (" & vbCrLf & _
+            "  copy /Y """ & src & """ """ & dst & """ >nul" & vbCrLf & _
+            "  if errorlevel 1 (echo шаблон не заменён: нет доступа к """ & dst & """ >> ""%LOG%"") else (del """ & src & """ & del """ & upd & "\pending.txt"" & echo шаблон обновлён >> ""%LOG%"")" & vbCrLf & _
+            ")" & vbCrLf
+    End If
+    If wantP Then
+        s = s & "if exist """ & upd & "\pane\install_admin.cmd"" (" & vbCrLf & _
+            "  echo установка панели >> ""%LOG%""" & vbCrLf & _
+            "  powershell -NoProfile -Command ""Start-Process -FilePath '" & Replace(upd, "'", "''") & "\pane\install_admin.cmd' -Verb RunAs""" & vbCrLf & _
+            ")" & vbCrLf
+    End If
+    CloudSync.WriteTextUtf8 upd & "\apply.cmd", s
+End Sub
+
+' Скачанный шаблон ещё не поставлен (Word не закрывали или нет доступа): напомнить и снова ждать
+Private Sub ResumePending()
+    Dim fso As Object, upd As String, txt As String, ver As String
+    On Error Resume Next
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    upd = UpdateDir()
+    If Not fso.FileExists(upd & "\pending.txt") Then Exit Sub
+    txt = CloudSync.ReadTextUtf8(upd & "\pending.txt")
+    ver = Trim$(Split(Replace(txt, vbCr, "") & vbLf, vbLf)(0))
+    If CompareVersions(ver, ADDON_VERSION) <= 0 Then
+        Kill upd & "\pending.txt"
+        Kill upd & "\ClauseBuddy_Core.dotm"
+        Exit Sub
+    End If
+    If Not fso.FileExists(upd & "\apply.cmd") Then Exit Sub
+    Shell "cmd.exe /c """ & upd & "\apply.cmd""", vbHide
+    MsgBox "Обновление ClauseBuddy " & ver & " загружено, но шаблон ещё не заменён." & vbCrLf & _
+           "Закройте Word полностью - оно установится автоматически." & vbCrLf & vbCrLf & _
+           "Если сообщение повторяется, шаблон лежит в папке без права записи:" & vbCrLf & MacroContainer.FullName & vbCrLf & _
+           "Замените его вручную файлом " & upd & "\ClauseBuddy_Core.dotm (журнал: apply.log).", vbExclamation, "ClauseBuddy"
+End Sub
+
+' ==========================================
+' ФАЙЛЫ И SHA-256 (Windows CNG, bcrypt.dll)
+' ==========================================
+Private Function ByteCount(ByRef b() As Byte) As Long
+    On Error Resume Next
+    ByteCount = UBound(b) - LBound(b) + 1
+    If Err.Number <> 0 Then ByteCount = 0
+    Err.Clear
+End Function
+
+Private Sub WriteBytes(ByVal path As String, ByRef b() As Byte)
+    Dim f As Integer
+    On Error Resume Next
+    Kill path
+    On Error GoTo 0
+    f = FreeFile
+    Open path For Binary Access Write As #f
+    If ByteCount(b) > 0 Then Put #f, , b
+    Close #f
+End Sub
+
+Public Function Sha256Hex(ByRef b() As Byte) As String
+#If VBA7 Then
+    Dim hAlg As LongPtr, hHash As LongPtr
+#Else
+    Dim hAlg As Long, hHash As Long
+#End If
+    Dim alg As String, out(0 To 31) As Byte, i As Long, s As String, n As Long
+    alg = "SHA256"
+    If BCryptOpenAlgorithmProvider(hAlg, StrPtr(alg), 0, 0) <> 0 Then Exit Function
+    If BCryptCreateHash(hAlg, hHash, 0, 0, 0, 0, 0) = 0 Then
+        n = ByteCount(b)
+        If n > 0 Then BCryptHashData hHash, VarPtr(b(LBound(b))), n, 0
+        If BCryptFinishHash(hHash, VarPtr(out(0)), 32, 0) = 0 Then
+            For i = 0 To 31
+                s = s & Right$("0" & LCase$(Hex$(out(i))), 2)
+            Next i
+        End If
+        BCryptDestroyHash hHash
+    End If
+    BCryptCloseAlgorithmProvider hAlg, 0
+    Sha256Hex = s
+End Function

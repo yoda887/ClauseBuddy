@@ -1,0 +1,2521 @@
+<!DOCTYPE html>
+<!-- saved from url=(0014)about:internet -->
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <title>Contract Clause Editor</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background-color: #ffffff;
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .main-container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: #ffffff;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .scrollable-content {
+            flex: 1 1 auto;
+            min-height: 0;
+            position: relative;
+            overflow: hidden;
+        }
+        .scrollable-content > .cview { padding: 12px 22px 4px 12px; }
+
+        /* Шапка как в окнах поиска/просмотра */
+        .ed-topbar { flex: 0 0 auto; background: #ebe8fb; padding: 9px 18px; color: #4a3bb5; font-weight: 600; font-size: 15px; }
+        .ed-topbar svg { vertical-align: -3px; margin-right: 10px; }
+
+        /* Панель форматирования */
+        #formatToolbar {
+            display: none;
+            position: absolute; /* Делает панель плавающей (модульной) */
+            z-index: 1000;      /* Гарантирует, что она будет поверх текста и других блоков */
+            bottom: 100%;       /* Идеально прижимает панель к верхнему краю текстового поля */
+            left: 0;
+            width: 100%;
+            margin-bottom: 4px; /* Легкий отступ между панелью и текстовым полем */
+            
+            background: #e2e8f0;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 4px 6px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2); /* Усилили тень, чтобы подчеркнуть, что панель "парит" */
+        }
+
+        .toolbar-group {
+            display: inline-block;
+            border-right: 1px solid #cbd5e1;
+            padding-right: 6px;
+            margin-right: 4px;
+        }
+
+        .toolbar-group:last-child {
+            border-right: none;
+        }
+
+        .toolbar-btn {
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 8px;
+            padding: 4px 8px;
+            cursor: pointer;
+            font-size: 15px;
+            color: #334155;
+            min-width: 30px;
+            text-align: center;
+            font-family: inherit;
+        }
+
+        .toolbar-btn:hover {
+            background: #cbd5e1;
+            border-color: #94a3b8;
+        }
+
+        /* Секция */
+        .section {
+            display: flex;
+            margin-bottom: 10px;
+        }
+        /* углы скругляются у частей, а не обрезкой: иначе обрезаются всплывающие меню */
+        .section > .section-label { border-radius: 8px 0 0 8px; }
+        .section > .section-body { border-radius: 0 8px 8px 0; }
+        .section.aug-section { display: none; }
+        .section.aug-section.open { display: flex; }
+
+        /* Левая колонка — метка */
+        .section-label {
+            width: 132px;
+            min-width: 132px;
+            background-color: #e3edf7;
+            padding: 13px 14px;
+            font-weight: bold;
+            font-size: 15px;
+            color: #24497a;
+        }
+
+
+        /* Узкая панель справа (ClauseBuddy Pane): метка над содержимым */
+        @media (max-width: 620px) {
+            .section, .section.aug-section.open { flex-direction: column; -ms-flex-direction: column; }
+            .section-label { width: auto; min-width: 0; padding: 7px 12px; font-size: 14px; }
+            .section > .section-label { border-radius: 8px 8px 0 0; }
+            .section > .section-body { border-radius: 0 0 8px 8px; padding: 10px 12px; }
+        }
+
+        /* Правая колонка — контент */
+        .section-body {
+            flex: 1;
+            background-color: #f5f8fc;
+            padding: 12px 16px;
+            position: relative;
+        }
+        .input-text, .textarea-title { background-color: #ffffff !important; }
+
+        /* Поле ввода */
+        .field-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .lang-badge {
+            background-color: #dce8f5;
+            color: #555;
+            font-size: 12px;
+            font-weight: bold;
+            padding: 2px 7px;
+            border-radius: 8px;
+            margin-right: 10px;
+            min-width: 30px;
+            text-align: center;
+        }
+
+        .input-text {
+            flex: 1;
+            padding: 6px 10px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 15px;
+            background: #fafafa;
+        }
+
+        .input-text:focus {
+            outline: none;
+            border-color: #7aabda;
+            background: #fff;
+        }
+
+        /* Кнопки + язык */
+        .add-lang-row {
+            margin-top: 4px;
+        }
+
+        .btn-add-lang {
+            background: #dce8f5;
+            border: none;
+            border-radius: 12px;
+            padding: 3px 10px;
+            font-size: 13px;
+            color: #446;
+            cursor: pointer;
+            margin-right: 6px;
+        }
+
+        .btn-add-lang:hover {
+            background: #c5d9ee;
+        }
+
+
+        .location-toggle {
+            display: inline-block;
+            margin-bottom: 8px;
+            background: #dce8f5;
+            border-radius: 12px;
+            padding: 2px;
+        }
+
+        .location-toggle button {
+            background: none;
+            border: none;
+            border-radius: 10px;
+            padding: 3px 12px;
+            font-size: 13px;
+            cursor: pointer;
+            color: #555;
+        }
+
+        .location-toggle button.active {
+            background: white;
+            color: #2a6db5;
+            font-weight: bold;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+        }
+
+        /* Location — хлебные крошки */
+        .location-breadcrumb {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+
+        .breadcrumb-item {
+            display: flex;
+            align-items: center;
+            background: #ffffff;
+            border: 1px solid #8fb5df;
+            border-radius: 6px;
+            padding: 5px 12px;
+            font-size: 14px;
+            color: #2a4a7f;
+            cursor: pointer;
+            position: relative;
+        }
+
+        .breadcrumb-item .bc-icon {
+            margin-right: 7px;
+            color: #5b7fb0;
+            line-height: 0;
+        }
+
+        .breadcrumb-item .bc-arrow {
+            margin-left: 9px;
+            color: #5b7fb0;
+            line-height: 0;
+        }
+
+        .breadcrumb-sep {
+            color: #9aa9bd;
+            font-size: 17px;
+            margin: 0 2px;
+        }
+        /* IE11 не знает gap во flex - отступы задаём полями */
+        .location-breadcrumb > * { margin: 0 6px 6px 0; }
+        .button-bar > * { margin-right: 10px; }
+        .button-bar > .aug-wrap { margin-right: 0; }
+        .attr-row > * { margin-right: 8px; }
+        #btnFavorite > span + span { margin-left: 7px; }
+        .field-row > * { margin-right: 15px; }
+
+        /* Дерево папок (скрытое, раскрывается по клику) */
+        .tree-dropdown {
+            display: none;
+            position: absolute;
+            top: 100%;
+            left: 0;
+            z-index: 999;
+            background: white;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            width: 320px;
+            max-height: 260px;
+            overflow-y: auto;
+            padding: 5px;
+        }
+
+        .breadcrumb-item.open .tree-dropdown {
+            display: block;
+        }
+
+        .treeview ul {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .treeview>ul {
+            padding-left: 0;
+        }
+
+        .treeview ul ul {
+            padding-left: 20px;
+        }
+
+        .treeview li {
+            margin: 0;
+        }
+
+        .treeview li a {
+            text-decoration: none;
+            color: #333;
+            cursor: pointer;
+            display: block;
+            padding: 5px 8px;
+            border-radius: 8px;
+            font-size: 14px;
+            position: relative;
+        }
+
+        .treeview li a:hover {
+            background-color: #f0f0f0;
+        }
+
+        .treeview li.parent>a:before {
+            content: "";
+            display: inline-block;
+            width: 5px; height: 5px;
+            margin: 0 9px 2px 1px;
+            border-right: 1.5px solid #888; border-bottom: 1.5px solid #888;
+            transform: rotate(-45deg);
+            vertical-align: middle;
+        }
+
+        .treeview li.parent.expanded>a:before {
+            transform: rotate(45deg);
+            margin-bottom: 4px;
+        }
+
+        .treeview li.parent.expanded>ul {
+            display: block;
+        }
+
+        .treeview li.parent>ul {
+            display: none;
+        }
+
+        .treeview a.selected-folder {
+            background-color: #0078d7 !important;
+            color: white !important;
+        }
+
+        /* Folder options */
+        .folder-options-btn {
+            display: none;
+            position: absolute;
+            right: 5px;
+            top: 50%;
+            margin-top: -10px;
+            width: 20px;
+            height: 20px;
+            line-height: 20px;
+            text-align: center;
+            color: #555;
+            font-size: 17px;
+            cursor: pointer;
+            border-radius: 8px;
+        }
+
+        .treeview a:hover .folder-options-btn,
+        .treeview a.selected-folder .folder-options-btn {
+            display: inline-block;
+        }
+
+        .treeview a.selected-folder .folder-options-btn {
+            color: white;
+        }
+
+        .folder-context-menu {
+            display: none;
+            position: fixed;
+            background: white;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+            z-index: 9999;
+            min-width: 180px;
+        }
+
+        .folder-context-menu a {
+            display: block !important;
+            padding: 7px 14px !important;
+            color: #333 !important;
+            font-size: 14px !important;
+            text-decoration: none !important;
+            background: none !important;
+        }
+
+        .folder-context-menu a:hover {
+            background-color: #f0f0f0 !important;
+        }
+
+        .folder-context-menu .menu-danger:hover {
+            background-color: #ffe6e6 !important;
+            color: #c00 !important;
+        }
+
+        /* Title section */
+        .title-field-row {
+            display: flex;
+            align-items: flex-start;
+            margin-bottom: 8px;
+        }
+
+        .title-actions {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-right: 10px;
+        }
+
+        .btn-icon {
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: #888;
+            font-size: 16px;
+            padding: 2px 4px;
+        }
+
+        .btn-icon:hover {
+            color: #333;
+        }
+
+        .textarea-title {
+            flex: 1;
+            padding: 8px 10px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 15px;
+            background: #fafafa;
+            resize: none;
+            overflow: hidden;
+            min-height: 38px;
+        }
+
+        .textarea-title:focus {
+            outline: none;
+            border-color: #7aabda;
+            background: #fff;
+        }
+
+        /* Body textarea */
+	 textarea {
+    		/* ... ваши существующие стили ... */
+    		tab-size: 4; /* Размер табуляции равен 4 пробелам */
+    		-moz-tab-size: 4; /* Для совместимости */
+	}
+
+        .editor-wrapper {
+            position: relative;
+            width: 100%;
+            flex: 1;
+            display: flex;
+        }
+
+        .textarea-body {
+            width: 100%;
+            padding: 12px 16px; /* В точности совпадает с live-preview */
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            font-size: 15px;
+            line-height: 1.6;
+            
+            /* Магия наложения */
+            background: transparent; 
+            color: transparent;      /* Текст прозрачный */
+            caret-color: #333;       /* Виден только курсор */
+            
+            resize: none;
+            overflow: hidden;
+            min-height: 150px;
+            z-index: 2;
+            position: relative;
+        }
+
+        .textarea-body:focus { 
+            outline: none; 
+            border-color: #7aabda; 
+        }
+        
+        .textarea-body::selection { 
+            background: rgba(0, 120, 212, 0.2); 
+            color: transparent; 
+        }
+
+        .live-preview {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            padding: 12px 16px; /* В точности совпадает с textarea */
+            background-color: #fff;
+            border: 1px solid transparent;
+            border-radius: 8px;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            font-size: 15px;
+            line-height: 1.6;
+            color: #333;
+            z-index: 1;              
+            overflow: hidden;
+            pointer-events: none;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        /* Таблицы: строки "| a | b |" в поле и редактор-сетка */
+        .cb-tline { background: #f4f2fd; }
+        .cb-pipe { color: #8b7fd6; font-weight: bold; }
+        .tbl-picker { display: none; position: absolute; z-index: 1100; background: #fff; border: 1px solid #ddd8f7; border-radius: 10px; padding: 8px; box-shadow: 0 6px 18px rgba(60,40,140,0.16); }
+        .tp-grid { line-height: 0; white-space: nowrap; width: 160px; }
+        .tp-c { display: inline-block; width: 16px; height: 16px; margin: 1px; border: 1px solid #cfc8f0; border-radius: 3px; background: #fff; cursor: pointer; }
+        .tp-c.on { background: #d9d1fb; border-color: #7c6ad8; }
+        .tp-lbl { text-align: center; font-size: 12.5px; color: #555; margin-top: 6px; }
+        .tbl-panel { display: none; position: absolute; z-index: 900; left: 10px; right: 10px; border: 1px solid #cfc6f5; border-radius: 10px; background: #fbfaff; padding: 8px 10px 6px 10px; box-shadow: 0 8px 24px rgba(60,40,140,0.18); }
+        .tbl-panel:before { content: ''; position: absolute; top: -7px; left: 24px; width: 12px; height: 12px; background: #fbfaff; border-left: 1px solid #cfc6f5; border-top: 1px solid #cfc6f5; transform: rotate(45deg); }
+        .tbl-ops { margin-bottom: 8px; line-height: 30px; }
+        .tbl-ttl { font-weight: 600; color: #4a3bb5; margin-right: 8px; }
+        .tbl-op { border: 1px solid #ddd8f7; background: #fff; color: #333; border-radius: 6px; padding: 3px 8px; font-size: 12.5px; cursor: pointer; margin: 0 2px 2px 0; font-family: inherit; }
+        .tbl-op:hover { background: #f1eefd; border-color: #c9c0f3; }
+        .tbl-op.danger { color: #b42318; }
+        .tbl-op.done { background: #5b3fd1; border-color: #5b3fd1; color: #fff; float: right; }
+        .tbl-sep { display: inline-block; width: 1px; height: 18px; background: #e4e0f8; margin: 0 6px; vertical-align: middle; }
+        .tbl-ed { border-collapse: collapse; width: 100%; table-layout: fixed; background: #fff; }
+        .tbl-ed td { border: 1px solid #cfcfd8; padding: 0; vertical-align: top; }
+        .tbl-ed td.sel { background: #ebe6fd; }
+        .tbl-ed td input { width: 100%; box-sizing: border-box; border: none; background: transparent; padding: 6px 8px; font-size: 14px; font-family: inherit; outline: none; }
+        .tbl-ed td input:focus { background: #fff; box-shadow: inset 0 0 0 2px #8b7fd6; }
+        .tbl-ed td.sel input:focus { background: #f7f5ff; }
+        .tbl-hint { font-size: 12px; color: #888; margin-top: 6px; }
+
+        .preview-line { 
+            position: relative; 
+            margin: 0; 
+            min-height: 1.6em; 
+        }
+
+        /* Выравнивание префиксов ClauseBuddy */
+        .cb-num-prefix { color: #0078d4; }
+        .cb-bullet-prefix { color: #7c3aed; }
+        .cb-cont { color: #94a3b8; }
+
+        /* Подсветка переменных и ссылок */
+        .cb-placeholder { background: #ffff00; color: #000; border-radius: 2px; }
+        .cb-ref { background: #f472b6; color: #fff; border-radius: 2px; }
+        .cb-ref.ext { background: #fce7f3; color: #9d174d; border-bottom: 1px dashed #db2777; }
+
+        /* Предупреждения под полем текста */
+        .editor-warnings { display: none; margin: 4px 0 0 46px; padding: 5px 9px; font-size: 13px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; }
+        .editor-warnings.show { display: block; }
+        
+        /* Состояние активной кнопки в тулбаре */
+        .toolbar-btn.active {
+            background: #cbd5e1;
+            border-color: #64748b;
+            color: #0f172a;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        /* 2. РЕЖИМ ЧИСТОГО КОДА (RAW MODE) */
+        .editor-wrapper.raw-mode .textarea-body {
+            color: #1e293b !important;
+            background: #ffffff !important;
+            caret-color: #1e293b !important;
+        }
+
+        .editor-wrapper.raw-mode .textarea-body::selection {
+            background: #b4d5fe !important;
+            color: #1e293b !important;
+        }
+
+        .editor-wrapper.raw-mode .live-preview {
+            display: none !important;
+        }
+
+
+        /* English fields */
+        .english-fields {
+            display: none;
+            margin-top: 10px;
+            border-top: 1px solid #eee;
+            padding-top: 10px;
+        }
+
+        /* Button bar */
+        .button-bar {
+            display: flex;
+            justify-content: flex-start;
+            padding: 12px 16px;
+            background: #e3edf7;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .btn-save {
+            padding: 7px 22px;
+            background: #2a6db5;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .btn-save:hover {
+            background: #1a5a9a;
+        }
+
+        .btn-cancel {
+            padding: 7px 22px;
+            background: white;
+            color: #333;
+            border: 1px solid #bbb;
+            border-radius: 8px;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        .btn-cancel:hover {
+            background: #eee;
+        }
+
+        .btn-delete {
+            padding: 7px 18px;
+            background: white;
+            color: #b91c1c;
+            border: 1px solid #fca5a5;
+            border-radius: 8px;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        .btn-delete:hover {
+            background: #fee2e2;
+            border-color: #b91c1c;
+        }
+
+        input[type="hidden"] {
+            display: none;
+        }
+        /* Теги форматирования в подложке редактора */
+        .cb-tag { color: #94a3b8; font-weight: normal; font-style: normal; text-decoration: none; }
+
+        /* Кнопки как в эталоне */
+        .btn-teal { background: #17a398; color: #fff; border: none; border-radius: 6px; padding: 6px 14px; font-size: 14px; cursor: pointer; font-family: inherit; }
+        .btn-teal:hover { background: #12877e; }
+        .btn-teal .chev, .btn-augment .chev { display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 10px; border-right: 1.6px solid #fff; border-bottom: 1.6px solid #fff; transform: rotate(45deg); vertical-align: middle; }
+        .btn-augment { background: #1f6fbf; color: #fff; border: none; border-radius: 8px; padding: 7px 16px; font-size: 15px; cursor: pointer; font-family: inherit; }
+        .btn-augment:hover { background: #185a9c; }
+        .aug-wrap { margin-left: auto; position: relative; }
+        .attr-add-wrap { position: relative; display: inline-block; }
+
+        /* ===== Location: путь (минималистично), недавние папки, выбор папки ===== */
+        .loc-path { font-size: 14px; line-height: 30px; }
+        .loc-seg { color: #2b4f7e; cursor: pointer; padding: 3px 5px; border-radius: 5px; white-space: nowrap; }
+        .loc-seg:hover { background: #e6eef8; }
+        .loc-seg.last { color: #1d2b3d; font-weight: 600; }
+        .loc-seg.none { color: #b45309; font-weight: 600; border-bottom: 1px dashed #d97706; border-radius: 0; padding: 0 1px; }
+        .loc-seg .chev { display: inline-block; width: 5px; height: 5px; margin: 0 1px 3px 7px; border-right: 1.5px solid #7a8aa0; border-bottom: 1.5px solid #7a8aa0; transform: rotate(45deg); vertical-align: middle; }
+        .loc-sep { color: #a3b1c4; margin: 0 1px; }
+        .loc-all { border: none; background: transparent; color: #7a8aa0; cursor: pointer; font-size: 12.5px; margin-left: 10px; padding: 2px 4px; font-family: inherit; }
+        .loc-all:hover { color: #1f6fbf; text-decoration: underline; }
+        .loc-recent { font-size: 12.5px; color: #8a94a3; line-height: 20px; }
+        .loc-recent a { color: #2b6cb0; cursor: pointer; text-decoration: none; white-space: nowrap; }
+        .loc-recent a:hover { text-decoration: underline; }
+        .loc-recent .dot { color: #c3ccd8; margin: 0 6px; }
+        .folder-picker { display: none; position: absolute; left: 16px; top: 46px; z-index: 950; width: 440px; max-width: calc(100% - 32px); background: #fff; border: 1px solid #c9d6e8;
+            border-radius: 10px; box-shadow: 0 8px 24px rgba(20,40,80,0.18); padding: 8px 0 6px 0; }
+        .folder-picker.open { display: block; }
+        .fp-search { padding: 0 10px 6px 10px; }
+        .fp-search input { width: 100%; box-sizing: border-box; border: 1px solid #cdd5df; border-radius: 8px; padding: 6px 10px; font-size: 14px; font-family: inherit; }
+        .fp-search input:focus { outline: none; border-color: #1f6fbf; }
+        .fp-title { display: none; padding: 2px 14px 4px 14px; color: #888; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+        .fp-title.show { display: block; }
+        .fp-frame { position: relative; overflow: hidden; height: 240px; }
+        .fp-frame > .cview { padding: 0 16px 0 6px; }
+        /* строки дерева - как в прежнем дереве папок */
+        .fp-row { position: relative; padding: 5px 30px 5px 8px; border-radius: 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #333; font-size: 14px; }
+        .fp-row:hover, .fp-row.kb { background-color: #f0f0f0; }
+        .fp-row.sel { background-color: #0078d7; color: #fff; }
+        .fp-tog { display: inline-block; cursor: pointer; }
+        .fp-tog i { display: inline-block; width: 5px; height: 5px; margin: 0 9px 2px 1px; border-right: 1.5px solid #888; border-bottom: 1.5px solid #888; transform: rotate(-45deg); vertical-align: middle; }
+        .fp-tog.open i { transform: rotate(45deg); margin-bottom: 4px; }
+        .fp-row.sel .fp-tog i { border-color: #fff; }
+        .fp-path { display: block; color: #888; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+        .fp-row.sel .fp-path { color: #dbe8f7; }
+        .fp-row b.m { background: #fde68a; color: inherit; font-weight: normal; border-radius: 2px; }
+        .fp-more { display: none; position: absolute; right: 5px; top: 50%; margin-top: -10px; width: 20px; height: 20px; line-height: 20px; text-align: center; color: #555; font-size: 17px; border-radius: 8px; }
+        .fp-row:hover .fp-more, .fp-row.sel .fp-more { display: inline-block; }
+        .fp-row.sel .fp-more { color: #fff; }
+        .fp-more:hover { background: rgba(0,0,0,0.08); }
+        .fp-empty { padding: 10px 14px; color: #888; font-size: 13px; }
+        .fp-foot { border-top: 1px solid #eef2f8; margin-top: 4px; padding: 6px 10px 0 10px; font-size: 13px; }
+        .fp-foot a { color: #1f6fbf; cursor: pointer; margin-right: 14px; text-decoration: none; }
+        .fp-foot a:hover { text-decoration: underline; }
+        .fp-menu { display: none; position: absolute; z-index: 960; background: #fff; border: 1px solid #c9d6e8; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,0.15); padding: 3px 0; min-width: 190px; }
+        .fp-menu.open { display: block; }
+        .fp-menu a { display: block; padding: 6px 14px; color: #333; text-decoration: none; cursor: pointer; font-size: 13px; }
+        .fp-menu a:hover { background: #f1f5fb; }
+        .fp-menu a.danger { color: #b91c1c; }
+        .import-info { display: none; flex: 0 0 auto; background: #ecfdf5; border-bottom: 1px solid #b7ebd3; color: #14532d; font-size: 13px; padding: 7px 40px 7px 18px; position: relative; line-height: 1.45; }
+        .import-info.show { display: block; }
+        .import-info.warn { background: #fffbeb; border-color: #fde68a; color: #78350f; }
+        .import-info .x { position: absolute; right: 12px; top: 5px; cursor: pointer; color: #64748b; font-size: 16px; }
+        .folder-hint { display: none; margin-top: 6px; font-weight: normal; font-size: 12px; color: #b45309; }
+        .folder-hint.show { display: block; }
+        .btn-teal { height: 34px; }
+        #btnFavorite { height: 34px; }
+        .pop.up { top: auto; bottom: 100%; margin-bottom: 6px; }
+        .pop.down { top: 100%; bottom: auto; margin-top: 6px; }
+        .pop { max-height: 300px; overflow-y: auto; }
+        .aug-wrap .pop { bottom: 100%; top: auto; right: 0; margin-bottom: 8px; }
+        .aug-remove { position: absolute; right: 10px; top: 10px; border: none; background: transparent; color: #8aa0bb; cursor: pointer; padding: 3px; border-radius: 6px; }
+        .aug-remove:hover { color: #b91c1c; background: #fee2e2; }
+        .augment-field label { display: block; color: #667; font-size: 13px; margin: 0 26px 4px 0; }
+
+        /* Атрибуты */
+        .attr-list { margin-bottom: 8px; }
+        .attr-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+        .attr-name { min-width: 130px; color: #333; font-size: 14px; }
+        .attr-del { border: none; background: transparent; color: #999; cursor: pointer; font-size: 15px; padding: 2px 6px; }
+        .attr-del:hover { color: #b91c1c; }
+        .attr-stars span { font-size: 19px; color: #d1d5db; cursor: pointer; padding: 0 1px; }
+        .attr-stars span.on { color: #f59e0b; }
+        .attr-yn button { border: 1px solid #ccc; background: #fff; padding: 3px 10px; cursor: pointer; font-size: 13px; }
+        .attr-yn button.on { background: #5b3fd1; border-color: #5b3fd1; color: #fff; }
+        .attr-row input[type=text] { padding: 4px 6px; border: 1px solid #ccc; border-radius: 8px; font-size: 14px; width: 160px; }
+        .link-btn { border: none; background: transparent; color: #4a3bb5; cursor: pointer; font-size: 14px; padding: 4px 0; }
+        .link-btn:hover { text-decoration: underline; }
+        .pop { display: none; position: absolute; z-index: 400; background: #fff; border: 1px solid #cfc8f2; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,0.15); padding: 4px 0; min-width: 200px; }
+        .pop.open { display: block; }
+        .pop a { display: block; white-space: nowrap; padding: 6px 14px; color: #333; text-decoration: none; cursor: pointer; font-size: 14px; }
+        .pop a:hover { background: #f1eefd; }
+        .pop .hint { padding: 6px 14px; color: #999; font-size: 13px; }
+        .pop .sep { border-top: 1px solid #eee; margin: 3px 0; }
+        .newattr { display: none; background: #f7f6fe; border: 1px solid #e2defa; border-radius: 8px; padding: 10px; margin-top: 6px; }
+        .newattr.open { display: block; }
+        .newattr input, .newattr select { padding: 4px 6px; border: 1px solid #ccc; border-radius: 8px; font-size: 14px; margin-right: 6px; }
+
+        /* Augment clause */
+        .augment-field textarea, .augment-field input { width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid #ccc; border-radius: 8px; font-family: inherit; font-size: 14px; }
+        .augment-field textarea { min-height: 54px; resize: vertical; }
+
+        /* Полноэкранный режим текста */
+        body.cb-full .section.fs-hide { display: none; }
+        body.cb-full .textarea-body { min-height: 70vh; }
+        /* поле не растягивается по обёртке (иначе замер высоты не уменьшает её) */
+        .textarea-body, .textarea-title { align-self: flex-start; -ms-flex-item-align: start; }
+    </style>
+</head>
+
+<body>
+    <input type="hidden" id="selectedFolderId" />
+    <input type="hidden" id="expandedFolders" />
+
+    <input type="hidden" id="actionFolderId" />
+    <input type="hidden" id="isDirty" value="0" />
+
+
+    <div id="formatToolbar">
+        <!-- Списки и структура уровней -->
+        <div class="toolbar-group">
+            <button class="toolbar-btn" type="button" title="Применить/Снять нумерацию (1., 2.)"
+                onmousedown="cbToggleList('number'); return false;">1. 2.</button>
+            <button class="toolbar-btn" type="button" title="Применить/Снять маркер (*, **)"
+                onmousedown="cbToggleList('bullet'); return false;">•</button>
+            <button class="toolbar-btn" type="button" title="Буквенный список (а, б, в)"
+                onmousedown="cbToggleList('alpha'); return false;">а)</button>
+            <button class="toolbar-btn" type="button" title="і, іі, ііі"
+                onmousedown="cbToggleList('roman'); return false;">і.</button>
+            <button class="toolbar-btn" type="button" title="Понизить уровень / Вправо (Tab)"
+                onmousedown="cbChangeIndent(1); return false;">⇥</button>
+            <button class="toolbar-btn" type="button" title="Повысить уровень / Влево (Shift+Tab)"
+                onmousedown="cbChangeIndent(-1); return false;">⇤</button>
+        </div>
+
+        <!-- Форматирование текста -->
+        <div class="toolbar-group">
+            <button class="toolbar-btn" type="button" title="Жирный"
+                onmousedown="formatText(event, '<b>', '</b>')"><b>B</b></button>
+            <button class="toolbar-btn" type="button" title="Курсив"
+                onmousedown="formatText(event, '<i>', '</i>')"><i>I</i></button>
+            <button class="toolbar-btn" type="button" title="Подчеркнутый"
+                onmousedown="formatText(event, '<u>', '</u>')"><u>U</u></button>
+            <button class="toolbar-btn" type="button" title="Верхний индекс"
+                onmousedown="formatText(event, '<sup>', '</sup>')">a<sup>7</sup></button>
+            <button class="toolbar-btn" type="button" title="Очистить форматирование (в выделении или во всём поле)"
+                onmousedown="clearFormatting(event)"><s>T</s><sub>x</sub></button>
+        </div>
+
+        <!-- Переменные и ссылки ClauseBuddy -->
+        <div class="toolbar-group">
+            <button class="toolbar-btn" type="button" title="Плейсхолдер [ _ ]"
+                onmousedown="formatText(event, '[', ']')">[ _ ]</button>
+            <button class="toolbar-btn" type="button" title="Кросс-ссылка ref (розовая)"
+                onmousedown="formatText(event, '[ref:', ']')">ref</button>
+        </div>
+
+        <!-- Таблица -->
+        <div class="toolbar-group">
+            <button id="btnTable" class="toolbar-btn" type="button" title="Вставить таблицу"
+                onmousedown="return tblOpenPicker(event, this);"><svg width="15" height="15" viewBox="0 0 16 16" style="vertical-align:-2px"><rect x="1.5" y="1.5" width="13" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 6h13M1.5 10.5h13M6 1.5v13M10.5 1.5v13" stroke="currentColor" stroke-width="1.1"/></svg></button>
+        </div>
+        <div id="tblPicker" class="tbl-picker"></div>
+
+        <!-- Переключение режима исходного кода (НОВАЯ КНОПКА) -->
+        <div class="toolbar-group">
+            <button id="btnCodeMode" class="toolbar-btn" type="button" title="Переключить режим исходного кода"
+                onmousedown="toggleCodeMode(); return false;"><b>&lt;/&gt;</b></button>
+            <button id="btnFull" class="toolbar-btn" type="button" title="Развернуть текст на всё окно"
+                onmousedown="toggleFullscreen(); return false;">&#x26F6;</button>
+        </div>
+
+        
+
+        <!-- История -->
+        <div class="toolbar-group">
+            <button class="toolbar-btn" type="button" title="Отменить (Ctrl+Z)"
+                onmousedown="cbUndo(); return false;">↶</button>
+            <button class="toolbar-btn" type="button" title="Повторить (Ctrl+Y)"
+                onmousedown="cbRedo(); return false;">↷</button>
+        </div>
+    </div>
+
+    <div class="main-container">
+
+        <div class="ed-topbar"><svg width="17" height="17" viewBox="0 0 24 24"><path d="M12 3 2 12h3v8h5v-5h4v5h5v-8h3z" fill="#5b3fd1"/></svg><span id="edTitle">Редактирование пункта</span></div>
+        <div id="importInfo" class="import-info"></div>
+        <div class="scrollable-content" id="editFrame"><div class="cview" id="editView">
+
+        <!-- NAME -->
+        <div class="section">
+            <div class="section-label">
+                Name
+            </div>
+            <div class="section-body">
+                <div class="field-row">
+                    <span class="lang-badge">UK</span>
+                    <input type="text" id="clauseNameUK" class="input-text" style="width: 100%;" />
+                </div>
+            </div>
+        </div>
+
+        <!-- LOCATION -->
+        <div class="section">
+            <div class="section-label">Location<div id="folderHint" class="folder-hint">Выберите папку</div></div>
+            <div class="section-body" style="position:relative;">
+
+                <div id="locPath" class="loc-path"></div>
+                <div id="locRecent" class="loc-recent"></div>
+                <div id="folderPicker" class="folder-picker" onclick="stopEv(event)">
+                    <div class="fp-search"><input id="folderSearch" type="text" autocomplete="off" placeholder="Поиск папки по названию..."
+                        onkeyup="fpSearchInput(event)" oninput="fpSearchInput(event)" onkeydown="fpSearchKey(event)"></div>
+                    <div id="fpTitle" class="fp-title"></div>
+                    <div id="fpFrame" class="fp-frame"><div id="fpList" class="cview"></div></div>
+                    <div id="fpFoot" class="fp-foot"></div>
+                    <div id="fpMenu" class="fp-menu"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TITLE -->
+        <div class="section">
+            <div class="section-label">
+                Title
+            </div>
+            <div class="section-body">
+                <div class="title-field-row">
+                    <div class="title-actions">
+                        <span class="lang-badge">UK</span>
+                        <button class="btn-icon" onclick="clearField('titleRu')" title="Очистить"><svg width="14" height="14" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg></button>
+                    </div>
+                    <textarea id="titleRu" class="textarea-title" onfocus="showToolbarFor(this)"></textarea>
+                </div>
+                <div id="englishTitleContainer" class="english-fields">
+                    <div class="title-field-row">
+                        <div class="title-actions">
+                            <span class="lang-badge">ENG</span>
+                            <button class="btn-icon" onclick="removeEnglish('title')"
+                                title="Удалить перевод"><svg width="14" height="14" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg></button>
+                        </div>
+                        <textarea id="titleEn" class="textarea-title" onfocus="showToolbarFor(this)"></textarea>
+                    </div>
+                </div>
+                <div class="add-lang-row" id="addLangTitleRow">
+                    <button class="btn-add-lang" onclick="addEnglish('title')">+ English</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-label">
+                Body
+            </div>
+            <div class="section-body">
+                <div class="title-field-row">
+                    <div class="title-actions">
+                        <span class="lang-badge">UK</span>
+                        <button class="btn-icon" onclick="clearField('contentRu')" title="Очистить"><svg width="14" height="14" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg></button>
+                    </div>
+                    <div class="editor-wrapper">
+                        <div id="wrapperRu" class="editor-wrapper">
+                        <div id="previewRu" class="live-preview"></div>
+                        <textarea id="contentRu" class="textarea-body" onfocus="showToolbarFor(this)"></textarea>
+                    </div>
+                    </div>
+                </div>
+                <div id="warnRu" class="editor-warnings"></div>
+                <div id="englishBodyContainer" class="english-fields">
+                    <div class="title-field-row">
+                        <div class="title-actions">
+                            <span class="lang-badge">ENG</span>
+                            <button class="btn-icon" onclick="removeEnglish('body')" title="Удалить перевод"><svg width="14" height="14" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg></button>
+                        </div>
+                        <div class="editor-wrapper">                            
+                            <div id="wrapperEn" class="editor-wrapper">
+                            <div id="previewEn" class="live-preview"></div>
+                            <textarea id="contentEn" class="textarea-body" onfocus="showToolbarFor(this)"></textarea>
+                        </div>
+                        </div>
+                    </div>
+                </div>
+                <div id="warnEn" class="editor-warnings"></div>
+                <div class="add-lang-row" id="addLangBodyRow">
+                    <button class="btn-add-lang" onclick="addEnglish('body')">+ English</button>
+                </div>
+            </div>
+        </div>
+
+	<div class="section">
+            <div class="section-label">
+                Attributes
+            </div>
+            <div class="section-body">
+                <div class="field-row" style="gap: 15px; flex-wrap: wrap;">
+                    <input type="hidden" id="isFavorite" value="0" />
+                    <button id="btnFavorite" type="button" onclick="toggleFavorite()" style="background:#fafafa; border:1px solid #ddd; border-radius:4px; padding:6px 12px; cursor:pointer; font-size:14px; color:#333; display:flex; align-items:center; gap:6px; transition: all 0.2s;">
+                        <span id="starIcon" style="font-size:19px; color:#aaa; line-height:1;">&#9734;</span>
+                        <span>Избранное</span>
+                    </button>
+                    <div class="attr-add-wrap">
+                        <button type="button" class="btn-teal" onclick="openPop(event, 'attrPop')">+&nbsp; Добавить атрибут<span class="chev"></span></button>
+                        <div id="attrPop" class="pop"></div>
+                    </div>
+                </div>
+                <input type="hidden" id="attrsValue" value="" />
+                <div id="attrList" class="attr-list"></div>
+                <div id="newAttrForm" class="newattr">
+                    <input id="newAttrName" type="text" placeholder="Название атрибута" />
+                    <select id="newAttrType">
+                        <option value="stars">Звёзды (1-5)</option>
+                        <option value="yesno">Да / Нет</option>
+                        <option value="tag">Метка (текст)</option>
+                        <option value="number">Число</option>
+                    </select>
+                    <button type="button" onclick="createAttrDef()">Создать</button>
+                    <button type="button" class="link-btn" onclick="toggleClass(document.getElementById('newAttrForm'), 'open', false)">Отмена</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="aug_keywords" class="section aug-section">
+            <div class="section-label">Keywords</div>
+            <div class="section-body augment-field">
+                <button type="button" class="aug-remove" title="Убрать (текст будет удалён)" onclick="removeAugment('keywords')"><svg width="14" height="14" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg></button>
+                <label>Дополнительные ключевые слова (находятся поиском, в тексте не видны)</label>
+                <input id="keywords" type="text" oninput="updateDirty()" onkeyup="updateDirty()" />
+            </div>
+        </div>
+        <div id="aug_description" class="section aug-section">
+            <div class="section-label">Description</div>
+            <div class="section-body augment-field">
+                <button type="button" class="aug-remove" title="Убрать (текст будет удалён)" onclick="removeAugment('description')"><svg width="14" height="14" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg></button>
+                <label>Описание: откуда пункт, когда и как его использовать. Показывается в карточке над текстом, в договор не вставляется</label>
+                <textarea id="description" oninput="updateDirty()" onkeyup="updateDirty()"></textarea>
+            </div>
+        </div>
+        <div id="aug_comments" class="section aug-section">
+            <div class="section-label">Comments</div>
+            <div class="section-body augment-field">
+                <button type="button" class="aug-remove" title="Убрать (текст будет удалён)" onclick="removeAugment('comments')"><svg width="14" height="14" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg></button>
+                <label>Комментарии для коллег (не вставляются в документ)</label>
+                <textarea id="comments" oninput="updateDirty()" onkeyup="updateDirty()"></textarea>
+            </div>
+        </div>
+
+        </div></div><!-- /scrollable-content -->
+
+        <!-- BUTTONS -->
+        <div class="button-bar">
+            <button class="btn-save" onclick="sendVbaCommand('save')">Save</button>
+            <button class="btn-cancel" onclick="sendVbaCommand('cancel')">Cancel</button>
+            <button class="btn-delete" onclick="sendVbaCommand('delete')" title="Удалить пункт из базы">&#10005; Delete</button>
+            <div class="aug-wrap">
+                <button type="button" class="btn-augment" onclick="openPop(event, 'augPop')">+&nbsp; Augment clause</button>
+                <div id="augPop" class="pop">
+                    <a onclick="showAugment('keywords')">Дополнительные ключевые слова</a>
+                    <a onclick="showAugment('description')">Описание</a>
+                    <a onclick="showAugment('comments')">Комментарии</a>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script type="text/javascript" src="clause-parser.js"></script>
+<script>
+
+
+
+        // --- СОСТОЯНИЕ РЕЖИМА ИСХОДНОГО КОДА ---
+        var isCodeMode = false;
+
+        function toggleCodeMode() {
+            isCodeMode = !isCodeMode;
+            if (typeof tblClose === 'function') tblClose();
+            var btn = document.getElementById('btnCodeMode');
+            var wrapRu = document.getElementById('wrapperRu');
+            var wrapEn = document.getElementById('wrapperEn');
+
+            if (isCodeMode) {
+                // Включаем режим кода
+                if (wrapRu) addClass(wrapRu, 'raw-mode');
+                if (wrapEn) addClass(wrapEn, 'raw-mode');
+                if (btn) addClass(btn, 'active');
+            } else {
+                // Возвращаемся в динамический режим
+                if (wrapRu) removeClass(wrapRu, 'raw-mode');
+                if (wrapEn) removeClass(wrapEn, 'raw-mode');
+                if (btn) removeClass(btn, 'active');
+
+                // Мгновенно обновляем подложку, чтобы она актуализировалась
+                syncPreview('contentRu', 'previewRu');
+                syncPreview('contentEn', 'previewEn');
+            }
+
+            // Возвращаем фокус в редактор
+            if (activeTextarea) {
+                activeTextarea.focus();
+            }
+        }
+
+        function sendVbaCommand(cmd) {
+            // панель справа ждёт формат vba:команда:аргумент - двоеточие обязательно
+            window.location.href = 'vba:' + cmd + (String(cmd).indexOf(':') < 0 ? ':' : '');
+        }
+
+        function clearField(id) {
+            var el = document.getElementById(id);
+            if (el) {
+                recordState(el, true);
+                el.value = '';
+                autoResize(el);
+                if (id === 'contentRu') syncPreview('contentRu', 'previewRu');
+                recordState(el, true);
+                updateDirty();
+            }
+        }
+
+        function autoResize(el) {
+            if (!el) return;
+            var view = document.getElementById('editView');
+            var scrollTop = view ? view.scrollTop : 0;
+            var wrap = el.parentNode;
+
+            // Пока поле на миг сжимается до "auto" для замера, держим высоту обёртки:
+            // иначе область прокрутки укорачивается и окно прыгает вверх к панели инструментов
+            var lockH = wrap ? wrap.offsetHeight : 0;
+            if (wrap) wrap.style.minHeight = lockH + 'px';
+            var oldH = el.style.height;
+            el.style.height = 'auto';
+            var h = el.scrollHeight;
+            // Видимый текст - подложка (live-preview): жирный текст и подсветка шире, строк может быть больше
+            var pv = null;
+            if (wrap) {
+                for (var n = wrap.firstChild; n; n = n.nextSibling) {
+                    if (n.nodeType === 1 && hasClass(n, 'live-preview')) { pv = n; break; }
+                }
+            }
+            if (pv && !hasClass(wrap, 'raw-mode')) {
+                pv.style.height = 'auto';
+                h = Math.max(h, pv.scrollHeight);
+                pv.style.height = '';
+            }
+            // + рамка поля (в IE scrollHeight её не включает) и небольшой запас снизу
+            h += (el.offsetHeight - el.clientHeight) + 4;
+            el.style.height = h + 'px';
+            if (wrap) wrap.style.minHeight = '';
+
+            // Позиция прокрутки редактора (а не страницы - страница не прокручивается)
+            if (view && view.scrollTop !== scrollTop) view.scrollTop = scrollTop;
+        }
+
+        function initAutoResize() {
+            var textareas = document.getElementsByTagName('textarea');
+            for (var i = 0; i < textareas.length; i++) {
+                var ta = textareas[i];
+                autoResize(ta);
+                ta.onkeyup = function() { autoResize(this); };
+                ta.onpropertychange = function() { autoResize(this); }; // IE fallback вместо oninput
+                ta.onfocus = function() { showToolbarFor(this); }; 
+            }
+        }
+
+        // Функция показа английского поля и скрытия кнопки "+ English"
+        function addEnglish(section) {
+            var containerId = section === 'title' ? 'englishTitleContainer' : 'englishBodyContainer';
+            var rowId = section === 'title' ? 'addLangTitleRow' : 'addLangBodyRow';
+
+            document.getElementById(containerId).style.display = 'block';
+            document.getElementById(rowId).style.display = 'none';
+        }
+
+        // Функция скрытия английского поля, его очистки и возврата кнопки "+ English"
+        function removeEnglish(section) {
+            var containerId = section === 'title' ? 'englishTitleContainer' : 'englishBodyContainer';
+            var rowId = section === 'title' ? 'addLangTitleRow' : 'addLangBodyRow';
+            var textId = section === 'title' ? 'titleEn' : 'contentEn';
+
+            // 1. Очищаем текст, чтобы при сохранении в базу ушла пустота
+            var el = document.getElementById(textId);
+            if (el) {
+                recordState(el, true);
+                el.value = '';
+                autoResize(el);
+                if (textId === 'contentEn') syncPreview('contentEn', 'previewEn');
+                recordState(el, true);
+                updateDirty();
+            }
+
+            // 2. Скрываем текстовое поле и возвращаем кнопку
+            document.getElementById(containerId).style.display = 'none';
+            document.getElementById(rowId).style.display = 'block';
+        }
+
+        // Умная проверка при загрузке страницы: проверяет, есть ли текст, и настраивает интерфейс
+        function initEnglishFields() {
+            var titleEn = document.getElementById('titleEn');
+            if (titleEn && titleEn.value.replace(/^\s+|\s+$/g, '') !== '') {
+                addEnglish('title');
+            } else {
+                document.getElementById('englishTitleContainer').style.display = 'none';
+                document.getElementById('addLangTitleRow').style.display = 'block';
+            }
+
+            var contentEn = document.getElementById('contentEn');
+            if (contentEn && contentEn.value.replace(/^\s+|\s+$/g, '') !== '') {
+                addEnglish('body');
+            } else {
+                document.getElementById('englishBodyContainer').style.display = 'none';
+                document.getElementById('addLangBodyRow').style.display = 'block';
+            }
+        }
+
+        // Вызывается из VBA после заполнения полей: перерисовать подложку, высоту полей,
+        // начать историю правок и запомнить исходное состояние (для вопроса о несохранённых изменениях)
+        function resizeAllEditors() {
+            var tas = document.getElementsByTagName('textarea');
+            for (var i = 0; i < tas.length; i++) autoResize(tas[i]);
+        }
+        addEvent(window, 'resize', function () { setTimeout(resizeAllEditors, 30); });
+        function refreshEditors() {
+            var tas = document.getElementsByTagName('textarea');
+            for (var i = 0; i < tas.length; i++) autoResize(tas[i]);
+            setTimeout(resizeAllEditors, 150);      // после того как окно формы примет окончательную ширину
+            setTimeout(resizeAllEditors, 600);
+            syncPreview('contentRu', 'previewRu');
+            syncPreview('contentEn', 'previewEn');
+            cbHistory = {};
+            var ids = ['titleRu', 'titleEn', 'contentRu', 'contentEn'];
+            for (var k = 0; k < ids.length; k++) recordState(document.getElementById(ids[k]), true);
+            initialSnapshot = snapshotForm();
+            updateDirty();
+        }
+
+        // ---- Флаг несохранённых изменений (VBA читает поле isDirty) ----
+        var initialSnapshot = null;
+        function snapshotForm() {
+            var ids = ['clauseNameUK', 'titleRu', 'titleEn', 'contentRu', 'contentEn', 'isFavorite', 'selectedFolderId', 'attrsValue', 'keywords', 'description', 'comments'];
+            var parts = [];
+            for (var i = 0; i < ids.length; i++) {
+                var el = document.getElementById(ids[i]);
+                parts.push(el ? String(el.value).replace(/\r/g, '') : '');
+            }
+            return parts.join('\u001f');
+        }
+        // VBA восстановил черновик: перерисовать поля, исходный снимок не трогать (пункт остаётся "изменённым")
+        function draftRestored() {
+            initEnglishFields();
+            initAugment();
+            syncPreview('contentRu', 'previewRu');
+            syncPreview('contentEn', 'previewEn');
+            resizeAllEditors();
+            updateDirty();
+            var box = document.getElementById('importInfo');
+            if (box) {
+                box.innerHTML = '<span class="x" title="Скрыть" onclick="removeClass(this.parentNode, \'show\')">&times;</span>' +
+                    'Восстановлен несохранённый черновик. Нажмите Save, чтобы сохранить его в базу.';
+                removeClass(box, 'warn'); addClass(box, 'show');
+            }
+        }
+        function updateDirty() {
+            if (initialSnapshot === null) return;
+            document.getElementById('isDirty').value = (snapshotForm() !== initialSnapshot) ? '1' : '0';
+        }
+
+        // ---- Своя история правок (встроенная отмена браузера сбивается при программных изменениях) ----
+        var cbHistory = {};
+        function recordState(ta, force) {
+            if (!ta) return;
+            var h = cbHistory[ta.id];
+            if (!h) h = cbHistory[ta.id] = { stack: [], idx: -1, last: 0 };
+            var st = { v: ta.value, a: ta.selectionStart || 0, b: ta.selectionEnd || 0 };
+            if (h.idx >= 0 && h.stack[h.idx].v === st.v) { h.stack[h.idx] = st; return; }
+            var now = (new Date()).getTime();
+            if (!force && h.idx > 0 && now - h.last < 800 && h.typing) {
+                h.stack[h.idx] = st;          // продолжаем серию набора - одно действие
+            } else {
+                h.stack = h.stack.slice(0, h.idx + 1);
+                h.stack.push(st);
+                if (h.stack.length > 200) h.stack.shift();
+                h.idx = h.stack.length - 1;
+            }
+            h.typing = !force;
+            h.last = now;
+        }
+        function applyState(ta, st) {
+            ta.value = st.v;
+            try { ta.selectionStart = st.a; ta.selectionEnd = st.b; } catch (e) {}
+            var previewId = ta.id === 'contentRu' ? 'previewRu' : (ta.id === 'contentEn' ? 'previewEn' : null);
+            if (previewId) syncPreview(ta.id, previewId);
+            autoResize(ta);
+            updateDirty();
+        }
+        function cbUndo() {
+            var ta = activeTextarea; if (!ta) return;
+            var h = cbHistory[ta.id]; if (!h || h.idx <= 0) return;
+            if (h.stack[h.idx].v !== ta.value) recordState(ta, true);
+            h.idx--; h.typing = false;
+            applyState(ta, h.stack[h.idx]);
+            ta.focus();
+        }
+        function cbRedo() {
+            var ta = activeTextarea; if (!ta) return;
+            var h = cbHistory[ta.id]; if (!h || h.idx >= h.stack.length - 1) return;
+            h.idx++; h.typing = false;
+            applyState(ta, h.stack[h.idx]);
+            ta.focus();
+        }
+
+        // Горячие клавиши: Ctrl+S - сохранить, Ctrl+Z / Ctrl+Y - отмена/повтор в полях текста
+        addEvent(document, 'keydown', function (e) {
+            if (!e.ctrlKey) return;
+            var code = e.keyCode;
+            var t = e.target || e.srcElement;
+            if (code === 83) { e.preventDefault(); sendVbaCommand('save'); return; }
+            if (t && t.tagName && t.tagName.toLowerCase() === 'textarea') {
+                activeTextarea = t;
+                if (code === 90 && !e.shiftKey) { e.preventDefault(); cbUndo(); }
+                else if (code === 89 || (code === 90 && e.shiftKey)) { e.preventDefault(); cbRedo(); }
+            }
+        });
+        // Изменения в обычных полях (название, заголовки)
+        addEvent(document, 'keyup', function () { updateDirty(); });
+
+        // ---- IE-совместимые helpers ----
+
+
+        var activeTextarea = null;
+
+        // Перемещение и показ тулбара
+        // Перемещение и показ тулбара
+        function showToolbarFor(textarea) {
+            activeTextarea = textarea;
+            var toolbar = document.getElementById('formatToolbar');
+            textarea.parentNode.insertBefore(toolbar, textarea);
+            toolbar.style.display = 'block';
+        }
+
+        // Синхронизация прокрутки (чтобы подложка скроллилась вместе с текстом)
+        function syncScroll(textareaId, previewId) {
+            var ta = document.getElementById(textareaId);
+            var pv = document.getElementById(previewId);
+            if (ta && pv) {
+                ta.addEventListener('scroll', function() { pv.scrollTop = ta.scrollTop; });
+            }
+        }
+
+       
+        // Построение превью по синтаксису ClauseBuddy (*, **, 1., 2.1.)
+  
+        function syncPreview(textareaId, previewId) {
+            if (typeof isCodeMode !== 'undefined' && isCodeMode) return;   // в режиме кода подложка скрыта
+            var ta = document.getElementById(textareaId);
+            var pv = document.getElementById(previewId);
+            if (!ta || !pv) return;
+
+            var lines = ta.value.replace(/\r/g, '').split('\n');
+            var parsed = [], nums = {}, lastNum = '', i;
+            for (i = 0; i < lines.length; i++) {
+                if (ClauseParser.isTableLine(lines[i])) { parsed[i] = null; continue; }   // строки таблицы - не пункты
+                parsed[i] = ClauseParser.parseLine(lines[i], lastNum, false, true);
+                if (parsed[i] && parsed[i].rawNum && !parsed[i].isContinuation) {
+                    lastNum = parsed[i].rawNum;
+                    nums[normRefNumber(parsed[i].rawNum)] = true;
+                }
+            }
+
+            var html = '', warnings = [], extRefs = {};
+            for (i = 0; i < lines.length; i++) {
+                var line = lines[i], p = parsed[i];
+                if (ClauseParser.isTableLine(line)) { html += '<div class="preview-line cb-tline">' + tblLineHtml(line) + '</div>'; continue; }
+                if (!p) { html += '<div class="preview-line"><br></div>'; continue; }
+
+                // Подложка повторяет строку символ в символ: отступ, маркер как набран, текст, хвостовые пробелы
+                var lead = line.match(/^\s*/)[0];
+                var trimmed = line.replace(/^\s+|\s+$/g, '');
+                var trail = line.substring(lead.length + trimmed.length);
+                var prefixRaw = trimmed.substring(0, trimmed.length - p.cleanText.length);
+                var cls = p.isContinuation ? 'cb-cont' : (p.prefixType === 'bullet' ? 'cb-bullet-prefix' : 'cb-num-prefix');
+
+                var body = ClauseParser.formatInline(p.cleanText, 'editor');
+                body = body.replace(/<span class='cb-ref'>\[ref:([^\]]*)\]<\/span>/gi, function (m, target) {
+                    var n = normRefNumber(target);
+                    if (n && !nums[n]) {
+                        extRefs[n] = true;
+                        return "<span class='cb-ref ext' title='Пункта " + n + " нет в этом тексте: при вставке ссылка будет искаться в документе'>[ref:" + target + "]</span>";
+                    }
+                    return m;
+                });
+
+                html += '<div class="preview-line">' + escapeHtml(lead) +
+                        (prefixRaw ? '<span class="' + cls + '">' + escapeHtml(prefixRaw) + '</span>' : '') +
+                        body + escapeHtml(trail) + '</div>';
+            }
+            pv.innerHTML = html;
+            autoResize(ta);
+
+            // Предупреждения: пропуски и повторы в нумерации, ссылки вне текста
+            warnings = numberingWarnings(parsed);
+            for (var r in extRefs) if (extRefs.hasOwnProperty(r)) warnings.push('ссылка [ref:' + r + '] указывает за пределы пункта - будет искаться в документе');
+            var box = document.getElementById(textareaId === 'contentRu' ? 'warnRu' : 'warnEn');
+            if (box) {
+                if (warnings.length) {
+                    box.innerHTML = '&#9888; ' + escapeHtml(warnings.slice(0, 5).join('; ')) + (warnings.length > 5 ? ' ...' : '');
+                    addClass(box, 'show');
+                } else {
+                    box.innerHTML = '';
+                    removeClass(box, 'show');
+                }
+            }
+            autoResize(ta);   // высота поля - по фактическим строкам подложки
+        }
+
+        // Строка таблицы в подложке: символ в символ, "|" выделены, ячейки - как обычный текст
+        function tblLineHtml(line) {
+            var out = '', seg = '', d = 0;
+            for (var i = 0; i < line.length; i++) {
+                var ch = line.charAt(i);
+                if (ch === '[') d++; else if (ch === ']' && d > 0) d--;
+                if (ch === '|' && d === 0) { out += ClauseParser.formatInline(seg, 'editor') + "<span class='cb-pipe'>|</span>"; seg = ''; }
+                else seg += ch;
+            }
+            return out + ClauseParser.formatInline(seg, 'editor');
+        }
+
+        // "п. 1.1", "[ 1. 1]", "1.1." -> "1.1"; не номер -> ""
+        function normRefNumber(s) {
+            var t = String(s).replace(/&amp;/g, '&').replace(/^\s*(п|p)\.?\s*/i, '').replace(/[\s\[\]]/g, '');
+            if (!/^[\d.]+$/.test(t)) return '';
+            t = t.replace(/\.{2,}/g, '.').replace(/^\.+|\.+$/g, '');
+            return /^\d/.test(t) ? t : '';
+        }
+
+        function numberingWarnings(parsed) {
+            var w = [], lastByParent = {}, seen = {};
+            for (var i = 0; i < parsed.length; i++) {
+                var p = parsed[i];
+                if (!p || p.prefixType !== 'number' || p.isContinuation) continue;
+                var parts = normRefNumber(p.rawNum).split('.');
+                var cur = parseInt(parts[parts.length - 1], 10);
+                var parent = parts.slice(0, -1).join('.');
+                if (parent && !seen[parent]) w.push('у пункта ' + p.rawNum + ' нет родительского пункта ' + parent + '.');
+                var last = lastByParent[parent] || 0;
+                if (cur === last && parent) w.push('номер ' + p.rawNum + ' повторяется');
+                else if (cur !== last + 1 && cur !== last) w.push((last ? 'после ' + (parent ? parent + '.' : '') + last + '. идёт ' : 'нумерация начинается с ') + p.rawNum);
+                lastByParent[parent] = cur;
+                seen[parts.join('.')] = true;
+            }
+            return w;
+        }
+
+        // Изменение уровня списка (Tab / Shift+Tab)
+        function cbChangeIndent(direction) {
+            if (!activeTextarea) return;
+            var ta = activeTextarea;
+            var start = ta.selectionStart;
+            var val = ta.value;
+            var lineStart = val.lastIndexOf('\n', start - 1) + 1;
+            var lineEnd = val.indexOf('\n', start);
+            if (lineEnd === -1) lineEnd = val.length;
+
+            var oldLine = val.substring(lineStart, lineEnd);
+            var line = oldLine;
+
+            if (direction > 0) {
+                // Вправо / глубже (Tab)
+                if (/^\*{1,5}\s+/.test(line)) {
+                    line = '*' + line;
+                } else if (/^[a-zа-яіїєґ][\.\)]\s+(.*)$/i.test(line)) {
+                    line = line.replace(/^[a-zа-яіїєґ][\.\)]\s+(.*)$/i, 'і. $1');
+                } else if (/^(\d+(?:\.\d+)*)\.\s+(.*)$/.test(line)) {
+                    line = line.replace(/^(\d+(?:\.\d+)*)\.\s+(.*)$/, '$1.1. $2');
+                } else {
+                    line = '* ' + line;
+                }
+            } else {
+                // Влево / выше (Shift+Tab)
+                if (/^\*{2,5}\s+/.test(line)) {
+                    line = line.substring(1);
+                } else if (/^\*\s+/.test(line)) {
+                    line = line.replace(/^\*\s+/, '');
+                } else if (/^(?:i{1,3}|iv|v|vi{0,3}|ix|x|і{1,3}|іv|v|vі{0,3}|іx|x)[\.\)]\s+(.*)$/i.test(line)) {
+                    line = line.replace(/^(?:i{1,3}|iv|v|vi{0,3}|ix|x|і{1,3}|іv|v|vі{0,3}|іx|x)[\.\)]\s+(.*)$/i, 'а) $1');
+                } else if (/^[a-zа-яіїєґ][\.\)]\s+/i.test(line)) {
+                    line = line.replace(/^[a-zа-яіїєґ][\.\)]\s+/, '');
+                } else if (/^(\d+(?:\.\d+)+)\.\s+(.*)$/.test(line)) {
+                    line = line.replace(/^(\d+(?:\.\d+)*)\.\d+\.\s+(.*)$/, '$1. $2');
+                } else if (/^\d+\.\s+/.test(line)) {
+                    line = line.replace(/^\d+\.\s+/, '');
+                }
+            }
+
+            // Дельта изменения длины строки
+            var delta = line.length - oldLine.length;
+            var newPos = Math.max(lineStart, Math.min(start + delta, lineStart + line.length));
+
+            recordState(ta, true);
+            ta.value = val.substring(0, lineStart) + line + val.substring(lineEnd);
+            ta.selectionStart = ta.selectionEnd = newPos;
+            ta.focus();
+
+            var previewId = (ta.id === 'contentRu') ? 'previewRu' : 'previewEn';
+            syncPreview(ta.id, previewId);
+            recordState(ta, true);
+            updateDirty();
+        }
+
+        // Переключение типа списка
+        // Переключение типа списка (с умным автоинкрементом)
+        function cbToggleList(type) {
+            if (!activeTextarea) return;
+            var ta = activeTextarea;
+            var start = ta.selectionStart;
+            var val = ta.value;
+            var lineStart = val.lastIndexOf('\n', start - 1) + 1;
+            var lineEnd = val.indexOf('\n', start);
+            if (lineEnd === -1) lineEnd = val.length;
+
+            // Текст строго до текущей строки (для поиска предыдущего номера)
+            var textBefore = val.substring(0, lineStart);
+            var oldLine = val.substring(lineStart, lineEnd);
+            var cleanText = oldLine.replace(/^(\*{1,5}|\d+(?:\.\d+)*\.|(?:i{1,3}|iv|v|vi{0,3}|ix|x|і{1,3}|іv|v|vі{0,3}|іx|x|[a-zа-яіїєґ])[\.\)])\s+/i, '');
+            var line = oldLine;
+
+            // --- Умный сканер контекста ---
+            function getNextPrefix(txtBefore, lstType) {
+                var lines = txtBefore.split('\n');
+
+                // Поиск индексов в массиве (кроссбраузерно для IE)
+                function findIdx(arr, item) {
+                    for (var k = 0; k < arr.length; k++) { if (arr[k] === item) return k; }
+                    return -1;
+                }
+
+                if (lstType === 'number') {
+                    for (var i = lines.length - 1; i >= 0; i--) {
+                        var match = lines[i].replace(/^\s+|\s+$/g, '').match(/^(\d+(?:\.\d+)*)\.\s+/);
+                        if (match) {
+                            var parts = match[1].split('.');
+                            // Увеличиваем последнюю цифру (1.1 -> 1.2)
+                            parts[parts.length - 1] = parseInt(parts[parts.length - 1], 10) + 1;
+                            return parts.join('.') + '. ';
+                        }
+                    }
+                    return '1. '; // По умолчанию
+                }
+
+                if (lstType === 'bullet') return '* ';
+
+                if (lstType === 'alpha') {
+                    var ukr = 'абвгґдеєжзиіїйклмнопрстуфхцчшщьюя'.split('');
+                    var en = 'abcdefghijklmnopqrstuvwxyz'.split('');
+
+                    for (var i = lines.length - 1; i >= 0; i--) {
+                        var match = lines[i].replace(/^\s+|\s+$/g, '').match(/^([a-zа-яіїєґ])([\.\)])\s+/i);
+                        if (match) {
+                            var char = match[1];
+                            var sep = match[2];
+                            var isUpper = (char === char.toUpperCase());
+                            var lower = char.toLowerCase();
+                            var nextChar = lower;
+                            
+                            var idxUkr = findIdx(ukr, lower);
+                            var idxEn = findIdx(en, lower);
+
+                            if (idxUkr !== -1 && idxUkr < ukr.length - 1) { nextChar = ukr[idxUkr + 1]; }
+                            else if (idxEn !== -1 && idxEn < en.length - 1) { nextChar = en[idxEn + 1]; }
+
+                            if (isUpper) nextChar = nextChar.toUpperCase();
+                            return nextChar + sep + ' ';
+                        }
+                    }
+                    return 'а) '; // По умолчанию
+                }
+
+                if (lstType === 'roman') {
+                    var r = ['i','ii','iii','iv','v','vi','vii','viii','ix','x','xi','xii','xiii','xiv','xv','xvi','xvii','xviii','xix','xx'];
+                    var rCyr = ['і','іі','ііі','іv','v','vі','vіі','vііі','іx','x','xі','xіі','xііі','xіv','xv','xvі','xvіі','xvііі','xіx','xx'];
+
+                    for (var i = lines.length - 1; i >= 0; i--) {
+                        var match = lines[i].replace(/^\s+|\s+$/g, '').match(/^((?:i{1,3}|iv|v|vi{0,3}|ix|x|і{1,3}|іv|v|vі{0,3}|іx|x))([\.\)])\s+/i);
+                        if (match) {
+                            var str = match[1].toLowerCase();
+                            var sep = match[2];
+                            var isUpper = (match[1] === match[1].toUpperCase());
+                            
+                            var idx = findIdx(r, str);
+                            var isCyr = false;
+                            if (idx === -1) {
+                                idx = findIdx(rCyr, str);
+                                isCyr = true;
+                            }
+
+                            var nextStr = str;
+                            if (idx !== -1 && idx < 19) {
+                                nextStr = isCyr ? rCyr[idx + 1] : r[idx + 1];
+                            }
+
+                            if (isUpper) nextStr = nextStr.toUpperCase();
+                            return nextStr + sep + ' ';
+                        }
+                    }
+                    return 'і. '; // По умолчанию
+                }
+
+                return '';
+            }
+
+            // 1. Проверяем, нужно ли СНЯТЬ текущий список (если нажата та же кнопка)
+            var isRemoving = false;
+            if (type === 'number' && /^\d+(\.\d+)*\.\s+/.test(oldLine)) isRemoving = true;
+            if (type === 'bullet' && /^\*{1,5}\s+/.test(oldLine)) isRemoving = true;
+            if (type === 'alpha' && /^[a-zа-яіїєґ][\.\)]\s+/i.test(oldLine)) isRemoving = true;
+            if (type === 'roman' && /^(?:i{1,3}|iv|v|vi{0,3}|ix|x|і{1,3}|іv|v|vі{0,3}|іx|x)[\.\)]\s+/i.test(oldLine)) isRemoving = true;
+
+            // 2. Либо очищаем префикс, либо подставляем умный инкремент
+            if (isRemoving) {
+                line = cleanText;
+            } else {
+                line = getNextPrefix(textBefore, type) + cleanText;
+            }
+
+            // Вычисляем смещение курсора
+            var delta = line.length - oldLine.length;
+            var newPos = Math.max(lineStart, Math.min(start + delta, lineStart + line.length));
+
+            // Сохраняем и перерисовываем
+            recordState(ta, true);
+            ta.value = val.substring(0, lineStart) + line + val.substring(lineEnd);
+            ta.selectionStart = ta.selectionEnd = newPos;
+            ta.focus();
+
+            var previewId = (ta.id === 'contentRu') ? 'previewRu' : 'previewEn';
+            syncPreview(ta.id, previewId);
+            recordState(ta, true);
+            updateDirty();
+            autoResize(ta);
+        }
+
+        
+// Перехват клавиш Tab и Shift+Tab для структуры ClauseBuddy
+        function enableTabSupport(elementId, previewId) {
+            var textarea = document.getElementById(elementId);
+            if (!textarea) return;
+
+            textarea.addEventListener('keydown', function(e) {
+                if (e.key === 'Tab') {
+                    e.preventDefault();
+                    activeTextarea = this;
+                    cbChangeIndent(e.shiftKey ? -1 : 1);
+                }
+            });
+
+            textarea.addEventListener('input', function() {
+                syncPreview(elementId, previewId);
+                recordState(this, false);
+                updateDirty();
+                if (tbl.ta === this) tblFromCaret(this, true);
+            });
+            // курсор в таблице - открыть редактор таблицы под полем
+            textarea.addEventListener('click', function() { activeTextarea = this; tblFromCaret(this, false); });
+            textarea.addEventListener('keyup', function(e) { if (e.keyCode >= 33 && e.keyCode <= 40) tblFromCaret(this, false); });
+        }
+
+
+        // Вставка тегов или текста с сохранением выделения
+        function formatText(e, startTag, endTag) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (e) e.returnValue = false;
+
+    if (!activeTextarea) return;
+    var ta = activeTextarea;
+
+    if (typeof ta.selectionStart !== 'undefined') {
+        var start = ta.selectionStart;
+        var end = ta.selectionEnd;
+        var text = ta.value;
+        var selectedText = text.substring(start, end);
+
+        var inserted = startTag + selectedText + endTag;
+        recordState(ta, true);
+        ta.value = text.substring(0, start) + inserted + text.substring(end);
+
+        ta.focus();
+        ta.selectionStart = start + startTag.length + selectedText.length;
+        ta.selectionEnd = ta.selectionStart;
+
+        if (ta.scrollHeight > ta.offsetHeight) {
+            ta.style.height = ta.scrollHeight + 'px';
+        }
+
+        // Мгновенное обновление живого предпросмотра
+        var previewId = (ta.id === 'contentRu') ? 'previewRu' : 'previewEn';
+        syncPreview(ta.id, previewId);
+        recordState(ta, true);
+        updateDirty();
+    }
+}
+        // ---- Очистить форматирование: убрать <b><i><u><sup> в выделении или во всём поле ----
+        function clearFormatting(e) {
+            if (e && e.preventDefault) e.preventDefault();
+            if (!activeTextarea) return;
+            var ta = activeTextarea, v = ta.value;
+            var a = ta.selectionStart || 0, b = ta.selectionEnd || 0;
+            if (a === b) { a = 0; b = v.length; }
+            var mid = v.substring(a, b).replace(/<\/?(b|i|u|sup)>/gi, '');
+            recordState(ta, true);
+            ta.value = v.substring(0, a) + mid + v.substring(b);
+            ta.focus();
+            ta.selectionStart = a; ta.selectionEnd = a + mid.length;
+            if (ta.id === 'contentRu' || ta.id === 'contentEn') syncPreview(ta.id, ta.id === 'contentRu' ? 'previewRu' : 'previewEn');
+            recordState(ta, true);
+            updateDirty();
+        }
+
+        // ---- Полноэкранный режим: остаётся только раздел с текстом ----
+        function toggleFullscreen() {
+            var on = !hasClass(document.body, 'cb-full');
+            var target = activeTextarea || document.getElementById('contentRu');
+            var sec = target;
+            while (sec && !(sec.nodeType === 1 && hasClass(sec, 'section'))) sec = sec.parentNode;
+            var all = document.getElementsByTagName('div');
+            for (var i = 0; i < all.length; i++) {
+                if (!hasClass(all[i], 'section')) continue;
+                toggleClass(all[i], 'fs-hide', on && all[i] !== sec);
+            }
+            toggleClass(document.body, 'cb-full', on);
+            toggleClass(document.getElementById('btnFull'), 'active', on);
+            refreshEditors();
+            if (target) target.focus();
+        }
+
+        // ---- Всплывающие меню ----
+        function openPop(e, id) {
+            var ev = e || window.event;
+            if (ev) { if (ev.stopPropagation) ev.stopPropagation(); else ev.cancelBubble = true; }
+            var m = document.getElementById(id), was = hasClass(m, 'open');
+            closePops();
+            if (id === 'attrPop') buildAttrPop();
+            if (was) return;
+            addClass(m, 'open');
+            if (id !== 'augPop') placePop(m);
+        }
+        // Меню открывается вниз, а если снизу не хватает места в окне - вверх
+        function placePop(m) {
+            removeClass(m, 'up'); addClass(m, 'down');
+            var frame = document.getElementById('editFrame');
+            var limit = frame ? frame.getBoundingClientRect().bottom : (document.documentElement.clientHeight || 0);
+            var r = m.getBoundingClientRect();
+            if (r.bottom > limit - 4) {
+                var anchor = m.parentNode.getBoundingClientRect();
+                var top = frame ? frame.getBoundingClientRect().top : 0;
+                // вверх - если там места больше, чем внизу
+                if (anchor.top - top > limit - anchor.bottom) { removeClass(m, 'down'); addClass(m, 'up'); }
+            }
+        }
+        function closePops() {
+            var all = document.getElementsByTagName('div');
+            for (var i = 0; i < all.length; i++) if (hasClass(all[i], 'pop')) removeClass(all[i], 'open');
+        }
+        addEvent(document, 'click', function () { closePops(); });
+
+        // ---- Augment clause ----
+        function showAugment(name, noFocus) {
+            closePops();
+            var sec = document.getElementById('aug_' + name);
+            addClass(sec, 'open');
+            if (!noFocus) {
+                var v = document.getElementById('editView');
+                v.scrollTop = sec.offsetTop - 20;
+                try { document.getElementById(name).focus(); } catch (e) {}
+            }
+        }
+        function removeAugment(name) {
+            var el = document.getElementById(name);
+            el.value = '';
+            removeClass(document.getElementById('aug_' + name), 'open');
+            updateDirty();
+        }
+        // Вызывается из VBA после заполнения полей: открыть разделы, где есть текст
+        function initAugment() {
+            var n = ['keywords', 'description', 'comments'];
+            for (var i = 0; i < n.length; i++) if (document.getElementById(n[i]).value) showAugment(n[i], true);
+        }
+
+        // ---- Атрибуты ----
+        var attrDefs = [];      // [{name, type}]
+        var attrValues = [];    // [{n, v}] - в порядке добавления
+        function setAttributeDefs(json) {
+            try { attrDefs = parseJson(json) || []; } catch (e) { attrDefs = []; }
+            renderAttrs();
+        }
+        // text: строки "имя<US>значение"
+        function setAttributes(text) {
+            attrValues = [];
+            var lines = String(text || '').replace(/\r/g, '').split('\n');
+            for (var i = 0; i < lines.length; i++) {
+                if (!lines[i]) continue;
+                var f = lines[i].split('\u001f');
+                attrValues.push({ n: f[0], v: f.length > 1 ? f[1] : '' });
+            }
+            renderAttrs();
+        }
+        function attrDefType(name) {
+            for (var i = 0; i < attrDefs.length; i++) if (attrDefs[i].name === name) return attrDefs[i].type;
+            return 'tag';
+        }
+        function storeAttrs() {
+            var lines = [];
+            for (var i = 0; i < attrValues.length; i++) lines.push(attrValues[i].n + '\u001f' + attrValues[i].v);
+            document.getElementById('attrsValue').value = lines.join('\n');
+            updateDirty();
+        }
+        function renderAttrs() {
+            var h = '';
+            for (var i = 0; i < attrValues.length; i++) {
+                var a = attrValues[i], t = attrDefType(a.n), ctl = '';
+                if (t === 'stars') {
+                    ctl = '<span class="attr-stars">';
+                    for (var k = 1; k <= 5; k++) ctl += '<span class="' + (k <= (parseInt(a.v, 10) || 0) ? 'on' : '') + '" onclick="setAttrValue(' + i + ',\'' + k + '\')">&#9733;</span>';
+                    ctl += '</span>';
+                } else if (t === 'yesno') {
+                    ctl = '<span class="attr-yn"><button type="button" class="' + (a.v === '1' ? 'on' : '') + '" onclick="setAttrValue(' + i + ',\'1\')">Да</button>' +
+                          '<button type="button" class="' + (a.v === '0' ? 'on' : '') + '" onclick="setAttrValue(' + i + ',\'0\')">Нет</button></span>';
+                } else {
+                    ctl = '<input type="text" value="' + escapeHtml(a.v) + '"' + (t === 'number' ? ' style="width:80px"' : '') +
+                          ' oninput="setAttrValue(' + i + ', this.value, true)" onkeyup="setAttrValue(' + i + ', this.value, true)" />';
+                }
+                h += '<div class="attr-row"><span class="attr-name">' + escapeHtml(a.n) + '</span>' + ctl +
+                     '<button type="button" class="attr-del" title="Убрать атрибут" onclick="removeAttr(' + i + ')">&#10005;</button></div>';
+            }
+            document.getElementById('attrList').innerHTML = h;
+            storeAttrs();
+        }
+        function setAttrValue(i, v, typing) {
+            if (!attrValues[i]) return;
+            if (attrDefType(attrValues[i].n) === 'number') v = String(v).replace(/[^0-9.,\-]/g, '');
+            attrValues[i].v = String(v);
+            if (typing) storeAttrs(); else renderAttrs();
+        }
+        function removeAttr(i) { attrValues.splice(i, 1); renderAttrs(); }
+        function addAttr(name) {
+            closePops();
+            for (var i = 0; i < attrValues.length; i++) if (attrValues[i].n === name) return;
+            var t = attrDefType(name);
+            attrValues.push({ n: name, v: t === 'stars' ? '3' : (t === 'yesno' ? '1' : '') });
+            renderAttrs();
+        }
+        function buildAttrPop() {
+            var h = '', used = {}, i, count = 0;
+            for (i = 0; i < attrValues.length; i++) used[attrValues[i].n] = true;
+            for (i = 0; i < attrDefs.length; i++) {
+                if (used[attrDefs[i].name]) continue;
+                count++;
+                h += '<a data-n="' + escapeHtml(attrDefs[i].name) + '" onclick="addAttr(this.getAttribute(\'data-n\'))">' + escapeHtml(attrDefs[i].name) + '</a>';
+            }
+            if (!count) h += '<div class="hint">Все атрибуты уже добавлены</div>';
+            h += '<div class="sep"></div><a onclick="closePops(); toggleClass(document.getElementById(\'newAttrForm\'), \'open\', true); document.getElementById(\'newAttrName\').focus();">+ Новый атрибут...</a>';
+            document.getElementById('attrPop').innerHTML = h;
+        }
+        var pendingNewAttr = '';
+        function createAttrDef() {
+            var name = (document.getElementById('newAttrName').value || '').replace(/^\s+|\s+$/g, '').replace(/[~:\u001f]/g, ' ');
+            var type = document.getElementById('newAttrType').value;
+            if (!name) { document.getElementById('newAttrName').focus(); return; }
+            for (var i = 0; i < attrDefs.length; i++) if (attrDefs[i].name.toLowerCase() === name.toLowerCase()) { addAttr(attrDefs[i].name); toggleClass(document.getElementById('newAttrForm'), 'open', false); return; }
+            pendingNewAttr = name;
+            document.getElementById('newAttrName').value = name;
+            window.location.href = 'vba:adddef:';
+        }
+        // VBA: определение создано - обновить список и сразу добавить атрибут к пункту
+        function attrDefCreated(json) {
+            setAttributeDefs(json);
+            toggleClass(document.getElementById('newAttrForm'), 'open', false);
+            document.getElementById('newAttrName').value = '';
+            if (pendingNewAttr) addAttr(pendingNewAttr);
+            pendingNewAttr = '';
+        }
+
+        // ---- УПРАВЛЕНИЕ ИЗБРАННЫМ ----
+
+        // Единая функция применения состояния: active=true — избранное, false — нет
+        function applyFavoriteState(active) {
+            var favInput = document.getElementById('isFavorite');
+            var starIcon = document.getElementById('starIcon');
+            var btnFav   = document.getElementById('btnFavorite');
+
+            favInput.value          = active ? '1'       : '0';
+            starIcon.innerHTML      = active ? '&#9733;' : '&#9734;'; // ★ / ☆
+            starIcon.style.color    = active ? '#f5a623' : '#aaa';
+            btnFav.style.borderColor = active ? '#f5a623' : '#ddd';
+            btnFav.style.background  = active ? '#fff3cd' : '#fafafa';
+        }
+
+        // Переключение по клику пользователя
+        function toggleFavorite() {
+            var favInput = document.getElementById('isFavorite');
+            applyFavoriteState(favInput.value !== '1');
+            updateDirty();
+        }
+
+        // Вызывается из VBA при загрузке данных пункта
+        function setFavoriteState(isFav) {
+            applyFavoriteState(isFav === '1' || isFav === true || isFav === 'True');
+        }
+
+	
+
+	// Запускаем поддержку табов для обоих текстовых полей при загрузке страницы
+	
+        window.onload = function() {
+            initAutoResize(); 
+            
+            enableTabSupport("contentRu", "previewRu");
+            enableTabSupport("contentEn", "previewEn");
+            
+            syncScroll("contentRu", "previewRu");
+            syncScroll("contentEn", "previewEn");
+            
+            // Первичная отрисовка
+            setTimeout(function() {
+                syncPreview("contentRu", "previewRu");
+                syncPreview("contentEn", "previewEn");
+            }, 50);
+        };
+
+    
+        // ===== Новый пункт из выделения в документе =====
+        var cbNewMode = false;
+        function setNewMode() {
+            cbNewMode = true;
+            setText(document.getElementById('edTitle'), 'Новый пункт');
+            var del = document.getElementsByTagName('button');
+            for (var i = 0; i < del.length; i++) if (hasClass(del[i], 'btn-delete')) del[i].style.display = 'none';
+            renderLocation();
+        }
+        // xml - Range.WordOpenXML выделения, info - номера абзацев в документе (из VBA)
+        function importFromWord(xml, info) {
+            var r, box = document.getElementById('importInfo'), msg;
+            try {
+                r = ClauseImport.convert(xml, info);
+            } catch (e) {
+                box.innerHTML = '<span class="x" onclick="removeClass(this.parentNode, \'show\')">&times;</span>Не удалось разобрать выделенный текст: ' + escapeHtml(e.message || e);
+                addClass(box, 'show'); addClass(box, 'warn');
+                return;
+            }
+            document.getElementById('clauseNameUK').value = r.name;
+            if (r.lang === 'en') {
+                document.getElementById('titleEn').value = r.title;
+                document.getElementById('contentEn').value = r.content;
+            } else {
+                document.getElementById('titleRu').value = r.title;
+                document.getElementById('contentRu').value = r.content;
+            }
+            var st = r.stats, parts = ['Текст перенесён из документа: абзацев ' + st.paras];
+            if (st.fields) parts.push('полей [ ] ' + st.fields);
+            if (st.refs) parts.push('ссылок [ref] ' + st.refs);
+            msg = parts.join(', ') + '.';
+            if (r.lang === 'en') msg += ' Текст на английском - помещён в поля English.';
+            if (st.refsText) msg += ' Ссылок на пункты вне выделения: ' + st.refsText + ' (оставлены текстом).';
+            box.innerHTML = '<span class="x" title="Скрыть" onclick="removeClass(this.parentNode, \'show\')">&times;</span>' + escapeHtml(msg);
+            addClass(box, 'show');
+            if (st.refsText) addClass(box, 'warn');
+        }
+
+        // ===== LOCATION: путь до папки, недавние папки, выбор папки (поиск, дерево, соседние папки) =====
+        var fpFolders = [], fpById = {}, fpKids = {}, fpTotal = {};
+        var fpRecent = [];                 // ID недавних папок (из VBA)
+        var fpExpanded = {};               // раскрытые узлы дерева
+        var fpMode = 'tree', fpLevelOf = '', fpKb = -1, fpRows = [], fpLastQ = '';
+        var FOLDER_ICON = '<svg width="15" height="13" viewBox="0 0 24 20"><path d="M2 3a2 2 0 0 1 2-2h5l2 2.5h9a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" fill="currentColor"/></svg>';
+
+        function stopEv(e) { var ev = e || window.event; if (ev) { if (ev.stopPropagation) ev.stopPropagation(); else ev.cancelBubble = true; } }
+
+        // Из VBA: список папок [{id,name,parent,n}], выбранная папка, недавние (ID через запятую)
+        function setFolders(json, selectedId, recentIds) {
+            try { fpFolders = parseJson(json) || []; } catch (e) { fpFolders = []; }
+            fpById = {}; fpKids = {}; fpTotal = {};
+            var i;
+            for (i = 0; i < fpFolders.length; i++) {
+                var f = fpFolders[i];
+                fpById[f.id] = f;
+                (fpKids[f.parent || ''] = fpKids[f.parent || ''] || []).push(f);
+            }
+            for (i = 0; i < fpFolders.length; i++) {          // число пунктов вместе с подпапками
+                var g = fpFolders[i], n = g.n || 0, guard = 0;
+                while (g && guard++ < 50) { fpTotal[g.id] = (fpTotal[g.id] || 0) + n; g = fpById[g.parent]; }
+            }
+            fpRecent = [];
+            var r = String(recentIds || '').split(',');
+            for (i = 0; i < r.length; i++) if (r[i] && fpById[r[i]]) fpRecent.push(r[i]);
+            if (selectedId !== undefined && selectedId !== null) document.getElementById('selectedFolderId').value = fpById[selectedId] ? selectedId : '';
+            var top = fpKids[''] || [];
+            for (i = 0; i < top.length; i++) if (fpExpanded[top[i].id] === undefined) fpExpanded[top[i].id] = true;
+            renderLocation();
+            if (hasClass(document.getElementById('folderPicker'), 'open')) renderPicker(false);
+        }
+        function currentFolder() { return document.getElementById('selectedFolderId').value; }
+        function folderChain(id) {
+            var chain = [], f = fpById[id], guard = 0;
+            while (f && guard++ < 50) { chain.unshift(f); f = fpById[f.parent]; }
+            return chain;
+        }
+        function folderPathText(id) {
+            var c = folderChain(id), a = [];
+            for (var i = 0; i < c.length; i++) a.push(c[i].name);
+            return a.join(' › ');
+        }
+
+        // Название папки; если такое же название есть у другой папки - с родительской ("Поставка › Відповідальність")
+        function folderShortName(id) {
+            var f = fpById[id], same = 0;
+            for (var i = 0; i < fpFolders.length; i++) if (fpFolders[i].name === f.name) same++;
+            return (same > 1 && fpById[f.parent]) ? fpById[f.parent].name + ' \u203A ' + f.name : f.name;
+        }
+        function renderLocation() {
+            var id = currentFolder(), chain = folderChain(id), h = '', i;
+            if (!chain.length) {
+                h = '<span class="loc-seg none" onclick="openPicker(event, \'tree\')">Выберите папку</span>';
+            } else {
+                for (i = 0; i < chain.length; i++) {
+                    var last = (i === chain.length - 1);
+                    if (i) h += '<span class="loc-sep">›</span>';
+                    h += '<span class="loc-seg' + (last ? ' last' : '') + '" title="Соседние папки" ' +
+                         'onclick="openPicker(event, \'level\', \'' + escapeHtml(chain[i].id) + '\')">' + escapeHtml(chain[i].name) +
+                         (last ? '<span class="chev"></span>' : '') + '</span>';
+                }
+            }
+            h += '<button type="button" class="loc-all" onclick="openPicker(event, \'tree\')" title="Все папки: дерево и поиск">все папки</button>';
+            document.getElementById('locPath').innerHTML = h;
+            toggleClass(document.getElementById('folderHint'), 'show', !chain.length);
+
+            var rh = '', shown = 0;
+            for (i = 0; i < fpRecent.length && shown < 5; i++) {
+                if (fpRecent[i] === id) continue;
+                rh += (shown ? '<span class="dot">·</span>' : '') + '<a title="' + escapeHtml(folderPathText(fpRecent[i])) + '" onclick="chooseFolder(\'' + escapeHtml(fpRecent[i]) + '\')">' + escapeHtml(folderShortName(fpRecent[i])) + '</a>';
+                shown++;
+            }
+            document.getElementById('locRecent').innerHTML = shown ? 'Недавние: ' + rh : '';
+        }
+
+        function chooseFolder(id) {
+            if (!fpById[id]) return;
+            document.getElementById('selectedFolderId').value = id;
+            var c = folderChain(id);
+            for (var i = 0; i < c.length - 1; i++) fpExpanded[c[i].id] = true;
+            closePicker();
+            renderLocation();
+            updateDirty();
+        }
+
+        // ----- выпадающая панель выбора папки -----
+        function openPicker(e, mode, levelOf) {
+            stopEv(e);
+            var p = document.getElementById('folderPicker');
+            if (e && hasClass(p, 'open') && fpMode === mode && fpLevelOf === (levelOf || '')) { closePicker(); return; }
+            closePops();
+            fpMode = mode; fpLevelOf = levelOf || ''; fpKb = -1; fpLastQ = '';
+            var c = folderChain(currentFolder());
+            for (var i = 0; i < c.length - 1; i++) fpExpanded[c[i].id] = true;
+            document.getElementById('folderSearch').value = '';
+            addClass(p, 'open');
+            renderPicker(true);
+            try { document.getElementById('folderSearch').focus(); } catch (er) {}
+        }
+        function closePicker() {
+            removeClass(document.getElementById('folderPicker'), 'open');
+            removeClass(document.getElementById('fpMenu'), 'open');
+        }
+        function fpSearchInput(e) {
+            var ev = e || window.event;
+            if (ev && (ev.keyCode === 38 || ev.keyCode === 40 || ev.keyCode === 13 || ev.keyCode === 27)) return;
+            var q = document.getElementById('folderSearch').value;
+            if (q === fpLastQ) return;
+            fpLastQ = q; fpKb = -1;
+            renderPicker(true);
+        }
+        // Стрелки - по списку, Enter - выбрать, Esc - закрыть
+        function fpSearchKey(e) {
+            var ev = e || window.event, k = ev.keyCode;
+            if (k === 27) { closePicker(); return; }
+            if (k !== 38 && k !== 40 && k !== 13) return;
+            if (ev.preventDefault) ev.preventDefault();
+            if (!fpRows.length) return;
+            if (k === 13) { if (fpKb >= 0) chooseFolder(fpRows[fpKb]); else if (fpRows.length === 1) chooseFolder(fpRows[0]); return; }
+            fpKb = k === 40 ? Math.min(fpRows.length - 1, fpKb + 1) : Math.max(0, fpKb - 1);
+            var list = document.getElementById('fpList'), rows = list.getElementsByTagName('div'), n = -1;
+            for (var i = 0; i < rows.length; i++) {
+                if (!hasClass(rows[i], 'fp-row')) continue;
+                n++;
+                toggleClass(rows[i], 'kb', n === fpKb);
+                if (n === fpKb) {
+                    if (rows[i].offsetTop < list.scrollTop) list.scrollTop = rows[i].offsetTop;
+                    else if (rows[i].offsetTop + rows[i].offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = rows[i].offsetTop + rows[i].offsetHeight - list.clientHeight;
+                }
+            }
+        }
+
+        function fpRow(f, depth, opts) {
+            var sel = f.id === currentFolder(), kids = fpKids[f.id] || [], eid = escapeHtml(f.id), h;
+            fpRows.push(f.id);
+            h = '<div class="fp-row' + (sel ? ' sel' : '') + '" style="padding-left:' + (8 + depth * 20) + 'px" onclick="chooseFolder(\'' + eid + '\')" title="' + escapeHtml(folderPathText(f.id)) + '">';
+            if (opts.tree && kids.length) h += '<span class="fp-tog' + (fpExpanded[f.id] ? ' open' : '') + '" title="Раскрыть / свернуть" onclick="fpToggle(event, \'' + eid + '\')"><i></i></span>';
+            h += (opts.html || escapeHtml(f.name));
+            if (opts.path) h += '<span class="fp-path">' + escapeHtml(opts.path) + '</span>';
+            h += '<span class="fp-more" title="Действия с папкой" onclick="fpMenu(event, \'' + eid + '\', this)">&#8943;</span></div>';
+            return h;
+        }
+        function fpTree(parentId, depth) {
+            var kids = fpKids[parentId] || [], h = '';
+            for (var i = 0; i < kids.length; i++) {
+                h += fpRow(kids[i], depth, { tree: true });
+                if (fpExpanded[kids[i].id] && (fpKids[kids[i].id] || []).length) h += fpTree(kids[i].id, depth + 1);
+            }
+            return h;
+        }
+        function fpToggle(e, id) { stopEv(e); fpExpanded[id] = !fpExpanded[id]; renderPicker(false); }
+
+        function renderPicker(resetScroll) {
+            var list = document.getElementById('fpList'), q = cbFold(document.getElementById('folderSearch').value.replace(/^\s+|\s+$/g, ''));
+            var title = '', h = '', foot = '', i;
+            fpRows = [];
+            if (q) {
+                // поиск по названию: плоский список с путём к каждой папке
+                for (i = 0; i < fpFolders.length; i++) {
+                    var f = fpFolders[i], at = cbFold(f.name).indexOf(q);
+                    if (at < 0) continue;
+                    var nm = escapeHtml(f.name.substring(0, at)) + '<b class="m">' + escapeHtml(f.name.substring(at, at + q.length)) + '</b>' + escapeHtml(f.name.substring(at + q.length));
+                    h += fpRow(f, 0, { html: nm, path: folderPathText(f.parent) || 'верхний уровень' });
+                }
+                title = 'Найдено: ' + fpRows.length;
+                if (!fpRows.length) h = '<div class="fp-empty">Папок с таким названием нет.</div>';
+            } else if (fpMode === 'level' && fpById[fpLevelOf]) {
+                // соседние папки уровня + подпапки выбранного элемента пути
+                var lf = fpById[fpLevelOf], sib = fpKids[lf.parent || ''] || [];
+                title = lf.parent && fpById[lf.parent] ? 'Папки в «' + fpById[lf.parent].name + '»' : 'Верхний уровень';
+                for (i = 0; i < sib.length; i++) h += fpRow(sib[i], 0, {});
+                var sub = fpKids[lf.id] || [];
+                if (sub.length) {
+                    h += '<div class="fp-title show" style="padding-left:8px">Подпапки «' + escapeHtml(lf.name) + '»</div>';
+                    for (i = 0; i < sub.length; i++) h += fpRow(sub[i], 1, {});
+                }
+                foot = '<a onclick="fpNewSub(\'' + escapeHtml(lf.id) + '\')">+ Новая подпапка в «' + escapeHtml(lf.name) + '»</a><a onclick="openPicker(null, \'tree\')">Всё дерево</a>';
+            } else {
+                h = fpTree('', 0) || '<div class="fp-empty">В базе нет папок.</div>';
+                var cur = currentFolder();
+                if (cur && fpById[cur]) foot = '<a onclick="fpNewSub(\'' + escapeHtml(cur) + '\')">+ Новая подпапка в «' + escapeHtml(fpById[cur].name) + '»</a>';
+            }
+            var t = document.getElementById('fpTitle');
+            setText(t, title); toggleClass(t, 'show', !!title);
+            var ft = document.getElementById('fpFoot');
+            ft.innerHTML = foot;
+            ft.style.display = foot ? '' : 'none';
+            var keep = list.scrollTop;
+            list.innerHTML = '<div id="fpInner">' + h + '</div>';
+            // высота списка - по содержимому, не больше 300px
+            var frame = document.getElementById('fpFrame');
+            frame.style.height = Math.max(36, Math.min(300, document.getElementById('fpInner').offsetHeight + 4)) + 'px';
+            if (resetScroll) {
+                list.scrollTop = 0;
+                var rows = list.getElementsByTagName('div');
+                for (i = 0; i < rows.length; i++) if (hasClass(rows[i], 'sel')) { list.scrollTop = Math.max(0, rows[i].offsetTop - 80); break; }
+            } else list.scrollTop = keep;
+            cbRefreshScrollers();
+        }
+
+        // ----- меню папки -----
+        function fpMenu(e, id, btn) {
+            stopEv(e);
+            var m = document.getElementById('fpMenu'), p = document.getElementById('folderPicker');
+            if (hasClass(m, 'open') && m.getAttribute('data-id') === id) { removeClass(m, 'open'); return; }
+            var eid = escapeHtml(id);
+            m.innerHTML = '<a onclick="fpNewSub(\'' + eid + '\')">+ Новая подпапка</a>' +
+                          '<a onclick="fpFolderCmd(\'renamefolder\', \'' + eid + '\')">&#9998; Переименовать</a>' +
+                          '<a class="danger" onclick="fpFolderCmd(\'deletefolder\', \'' + eid + '\')">&#10005; Удалить папку</a>';
+            m.setAttribute('data-id', id);
+            var r = btn.getBoundingClientRect(), pr = p.getBoundingClientRect();
+            m.style.left = Math.max(4, r.right - pr.left - 190) + 'px';
+            m.style.top = (r.bottom - pr.top + 2) + 'px';
+            addClass(m, 'open');
+        }
+        function fpNewSub(id) { fpFolderCmd('addchildfolder', id); }
+        function fpFolderCmd(cmd, id) {
+            removeClass(document.getElementById('fpMenu'), 'open');
+            document.getElementById('actionFolderId').value = id;
+            sendVbaCommand(cmd);
+        }
+        addEvent(document, 'click', function () { closePicker(); });
+        addEvent(document, 'keydown', function (e) { var ev = e || window.event; if (ev.keyCode === 27) closePicker(); });
+
+        // Совместимость со старыми вызовами из VBA
+        function buildBreadcrumb(selectedId) { if (selectedId && fpById[selectedId]) chooseFolder(selectedId); }
+        function scrollToSelected() {}
+        function setLocationMode(mode) { if (mode === 'tree') openPicker(null, 'tree'); }
+
+        cbThinScroll(document.getElementById('editFrame'));
+        cbThinScroll(document.getElementById('fpFrame'));
+
+// ======================= Таблицы в тексте пункта =======================
+// Разметка: строки "| a | b |"; ">" - ячейка объединена с левой, "^" - с верхней.
+// Кнопка ▦ - выбор размера и вставка; когда курсор в таблице, под полем открывается редактор-сетка.
+var tbl = { ta: null, start: -1, end: -1, g: null, selA: null, selB: null, drag: false, panel: null, focusRC: null };
+
+function tblIsContent(ta) { return ta && (ta.id === 'contentRu' || ta.id === 'contentEn'); }
+function tblPreviewId(ta) { return ta.id === 'contentRu' ? 'previewRu' : 'previewEn'; }
+
+// ---- выбор размера ----
+function tblOpenPicker(e, btn) {
+    if (e && e.preventDefault) e.preventDefault();
+    var pk = document.getElementById('tblPicker');
+    if (pk.style.display === 'block') { pk.style.display = 'none'; return false; }
+    if (!tblIsContent(activeTextarea)) activeTextarea = document.getElementById('contentRu');
+    var h = '<div class="tp-grid">';
+    for (var r = 1; r <= 8; r++) {
+        for (var c = 1; c <= 8; c++) h += '<span class="tp-c" data-r="' + r + '" data-c="' + c + '" onmouseover="tblPickHover(' + r + ',' + c + ')" onmousedown="tblPickDo(event,' + r + ',' + c + '); return false;"></span>';
+        h += '<br>';
+    }
+    h += '</div><div class="tp-lbl" id="tblPickLbl">Вставить таблицу</div>';
+    pk.innerHTML = h;
+    var br = btn.getBoundingClientRect(), tb = document.getElementById('formatToolbar').getBoundingClientRect();
+    pk.style.left = Math.max(0, Math.min(br.left - tb.left, tb.width - 182)) + 'px';
+    pk.style.top = (br.bottom - tb.top + 4) + 'px';
+    pk.style.display = 'block';
+    return false;
+}
+function tblPickHover(r, c) {
+    var cs = document.getElementById('tblPicker').getElementsByTagName('span');
+    for (var i = 0; i < cs.length; i++) {
+        var on = parseInt(cs[i].getAttribute('data-r'), 10) <= r && parseInt(cs[i].getAttribute('data-c'), 10) <= c;
+        if (on) addClass(cs[i], 'on'); else removeClass(cs[i], 'on');
+    }
+    setText(document.getElementById('tblPickLbl'), c + ' × ' + r);
+}
+function tblPickDo(e, r, c) {
+    if (e && e.preventDefault) e.preventDefault();
+    document.getElementById('tblPicker').style.display = 'none';
+    var ta = activeTextarea;
+    if (!tblIsContent(ta)) return;
+    var v = ta.value, pos = ta.selectionStart || 0;
+    var ls = v.lastIndexOf('\n', pos - 1) + 1, le = v.indexOf('\n', pos); if (le < 0) le = v.length;
+    var rows = [], k;
+    for (k = 0; k < r; k++) { var row = []; for (var j = 0; j < c; j++) row.push(' '); rows.push('|' + row.join('|') + '|'); }
+    var block = rows.join('\n'), lineText = v.substring(ls, le), at, ins;
+    if (lineText.replace(/\s+/g, '') === '') { at = ls; ins = block; v = v.substring(0, ls) + block + v.substring(le); }
+    else { at = le + 1; ins = '\n' + block; v = v.substring(0, le) + ins + v.substring(le); }
+    recordState(ta, true);
+    ta.value = v;
+    try { ta.selectionStart = ta.selectionEnd = at + 1; } catch (x) {}
+    syncPreview(ta.id, tblPreviewId(ta));
+    recordState(ta, true);
+    updateDirty();
+    tbl.focusRC = { r: 0, c: 0 };
+    tblFromCaret(ta, true);
+}
+addEvent(document, 'mousedown', function (e) {
+    var t = e.target || e.srcElement, pk = document.getElementById('tblPicker');
+    if (!pk || pk.style.display !== 'block') return;
+    while (t && t !== pk && !(t.id === 'btnTable')) t = t.parentNode;
+    if (!t) pk.style.display = 'none';
+});
+
+// ---- таблица под курсором ----
+function tblLines(ta) { return ta.value.replace(/\r/g, '').split('\n'); }
+function tblFromCaret(ta, force) {
+    if (!tblIsContent(ta) || isCodeMode) return;
+    var v = ta.value.replace(/\r/g, ''), pos = ta.selectionStart || 0;
+    var line = v.substring(0, pos).split('\n').length - 1, lines = v.split('\n');
+    if (!ClauseParser.isTableLine(lines[line])) { if (tbl.ta === ta && !tblHasFocus()) tblClose(); return; }
+    var s = line, e = line;
+    while (s > 0 && ClauseParser.isTableLine(lines[s - 1])) s--;
+    while (e < lines.length - 1 && ClauseParser.isTableLine(lines[e + 1])) e++;
+    if (!force && tbl.ta === ta && tbl.start === s && tblHasFocus()) return;
+    tbl.ta = ta; tbl.start = s; tbl.end = e;
+    tbl.g = tblGridFromLines(lines.slice(s, e + 1));
+    if (!tbl.selA || tbl.selA.r >= tbl.g.length || tbl.selA.c >= tbl.g[0].length) { tbl.selA = { r: 0, c: 0 }; tbl.selB = tbl.selA; }
+    tblRender();
+}
+function tblHasFocus() {
+    var a = document.activeElement;
+    return !!(a && tbl.panel && tbl.panel.style.display !== 'none' && tbl.panel.contains && tbl.panel.contains(a));
+}
+function tblGridFromLines(lines) {
+    var g = [], cols = 0, r, c;
+    for (r = 0; r < lines.length; r++) { var cs = ClauseParser.splitCells(lines[r]); g.push(cs); if (cs.length > cols) cols = cs.length; }
+    for (r = 0; r < g.length; r++) for (c = g[r].length; c < cols; c++) g[r].push('');
+    return g;
+}
+function tblModel() {
+    var lines = [];
+    for (var r = 0; r < tbl.g.length; r++) lines.push('|' + tbl.g[r].join('|') + '|');
+    return ClauseParser.parseTable(lines);
+}
+// Владелец ячейки (с учётом объединений) и его размеры
+function tblOwners(m) {
+    var own = [], r, c, a, b;
+    for (r = 0; r < m.rows; r++) { own.push([]); for (c = 0; c < m.cols; c++) own[r].push(null); }
+    for (r = 0; r < m.rows; r++) for (c = 0; c < m.cols; c++) {
+        var cell = m.cells[r][c];
+        if (cell.covered) continue;
+        for (a = r; a < r + cell.rowspan; a++) for (b = c; b < c + cell.colspan; b++) own[a][b] = { r: r, c: c, rs: cell.rowspan, cs: cell.colspan };
+    }
+    return own;
+}
+function tblCellText(v) {
+    // "|" вне скобок [..] разделил бы ячейку - заменяем на "/"
+    var out = '', d = 0;
+    v = String(v || '').replace(/[\r\n]+/g, ' ');
+    for (var i = 0; i < v.length; i++) {
+        var ch = v.charAt(i);
+        if (ch === '[') d++; else if (ch === ']' && d > 0) d--;
+        out += (ch === '|' && d === 0) ? '/' : ch;
+    }
+    return out;
+}
+
+// ---- запись в текст ----
+function tblWrite(force) {
+    var ta = tbl.ta; if (!ta) return;
+    var lines = tblLines(ta), m = tblModel(), out = ClauseParser.tableToLines(m), r, c;
+    // тексты ячеек - как набраны (tableToLines берёт текст из модели, пустые объединения нормализует)
+    for (r = 0; r < out.length; r++) {
+        var row = [];
+        for (c = 0; c < m.cols; c++) {
+            var cell = m.cells[r][c];
+            row.push(cell.covered ? (cell.mark || '>') : tblCellText(cell.mark ? '' : tbl.g[r][c]));
+        }
+        out[r] = '| ' + row.join(' | ') + ' |';
+    }
+    if (force) recordState(ta, true);
+    var before = lines.slice(0, tbl.start), after = lines.slice(tbl.end + 1);
+    ta.value = before.concat(out).concat(after).join('\n');
+    tbl.end = tbl.start + out.length - 1;
+    tbl.g = tblGridFromLines(out);
+    syncPreview(ta.id, tblPreviewId(ta));
+    recordState(ta, !!force);
+    updateDirty();
+    tblPlace();
+}
+function tblRemoveTable() {
+    var ta = tbl.ta; if (!ta) return;
+    var lines = tblLines(ta);
+    recordState(ta, true);
+    lines.splice(tbl.start, tbl.end - tbl.start + 1);
+    ta.value = lines.join('\n');
+    syncPreview(ta.id, tblPreviewId(ta));
+    recordState(ta, true);
+    updateDirty();
+    tblClose();
+    ta.focus();
+}
+
+// ---- редактор-сетка ----
+function tblEnsurePanel() {
+    if (tbl.panel) return tbl.panel;
+    var p = document.createElement('div');
+    p.id = 'tblPanel'; p.className = 'tbl-panel';
+    var B = function (op, label, title, cls) { return '<button type="button" class="tbl-op' + (cls ? ' ' + cls : '') + '" title="' + title + '" onmousedown="tblOp(event,\'' + op + '\'); return false;">' + label + '</button>'; };
+    p.innerHTML =
+        '<div class="tbl-ops">' +
+        '<span class="tbl-ttl">Таблица</span>' +
+        B('rowAbove', '+ строка выше', 'Вставить строку выше') + B('rowBelow', '+ строка ниже', 'Вставить строку ниже') +
+        B('colLeft', '+ столбец слева', 'Вставить столбец слева') + B('colRight', '+ столбец справа', 'Вставить столбец справа') +
+        '<span class="tbl-sep"></span>' +
+        B('delRow', '− строка', 'Удалить строку') + B('delCol', '− столбец', 'Удалить столбец') +
+        '<span class="tbl-sep"></span>' +
+        B('merge', 'Объединить', 'Объединить выделенные ячейки (выделите мышью или Shift+щелчок)') + B('split', 'Разделить', 'Разделить объединённую ячейку') +
+        '<span class="tbl-sep"></span>' +
+        B('delTable', 'Удалить таблицу', 'Удалить всю таблицу', 'danger') +
+        B('close', 'Готово', 'Закрыть редактор таблицы (Esc)', 'done') +
+        '</div><div id="tblGrid" class="tbl-grid"></div>' +
+        '<div class="tbl-hint">Tab - следующая ячейка (в последней - новая строка), Enter - ячейка ниже. Выделите несколько ячеек мышью, чтобы объединить.</div>';
+    tbl.panel = p;
+    addEvent(document, 'mouseup', function () { tbl.drag = false; });
+    return p;
+}
+function tblRender() {
+    var p = tblEnsurePanel(), ta = tbl.ta, wrap = ta.parentNode;
+    // отдельное окошко прямо под строками таблицы в поле текста
+    if (p.parentNode !== wrap) wrap.appendChild(p);
+    p.style.display = 'block';
+    var m = tblModel(), own = tblOwners(m), rect = tblRect(own), h = '<table class="tbl-ed" cellspacing="0">', r, c;
+    for (r = 0; r < m.rows; r++) {
+        h += '<tr>';
+        for (c = 0; c < m.cols; c++) {
+            var cell = m.cells[r][c];
+            if (cell.covered) continue;
+            var sel = rect && r >= rect.r1 && r <= rect.r2 && c >= rect.c1 && c <= rect.c2;
+            h += '<td data-r="' + r + '" data-c="' + c + '"' + (cell.colspan > 1 ? ' colspan="' + cell.colspan + '"' : '') + (cell.rowspan > 1 ? ' rowspan="' + cell.rowspan + '"' : '') +
+                 (sel ? ' class="sel"' : '') + ' onmousedown="tblDown(event,' + r + ',' + c + ')" onmouseover="tblOver(' + r + ',' + c + ')">' +
+                 '<input type="text" value="' + escapeHtml(cell.mark ? '' : tbl.g[r][c]) + '" data-r="' + r + '" data-c="' + c + '"' +
+                 ' oninput="tblInput(this)" onkeyup="tblInput(this)" onkeydown="return tblKey(event,this)" onfocus="tblFocus(this)"></td>';
+        }
+        h += '</tr>';
+    }
+    document.getElementById('tblGrid').innerHTML = h + '</table>';
+    tblPlace();
+    var f = tbl.focusRC; tbl.focusRC = null;
+    if (f) tblFocusCell(f.r, f.c);
+}
+// Окошко - сразу под последней строкой таблицы (по строкам подложки); если не помещается в поле,
+// поле временно получает отступ снизу, чтобы окошко можно было прокрутить целиком
+function tblPlace() {
+    var p = tbl.panel, ta = tbl.ta; if (!p || !ta) return;
+    var wrap = ta.parentNode, pv = document.getElementById(tblPreviewId(ta)), top = ta.offsetHeight;
+    if (pv) {
+        var lines = [], n;
+        for (n = pv.firstChild; n; n = n.nextSibling) if (n.nodeType === 1 && hasClass(n, 'preview-line')) lines.push(n);
+        var last = lines[tbl.end];
+        if (last) top = pv.offsetTop + last.offsetTop + last.offsetHeight + 8;
+    }
+    p.style.top = top + 'px';
+    wrap.style.marginBottom = '';
+    var over = top + p.offsetHeight - wrap.offsetHeight + 10;
+    if (over > 0) wrap.style.marginBottom = over + 'px';
+}
+function tblClose() {
+    if (tbl.panel) {
+        tbl.panel.style.display = 'none';
+        if (tbl.panel.parentNode) tbl.panel.parentNode.style.marginBottom = '';
+    }
+    tbl.ta = null; tbl.start = tbl.end = -1;
+}
+function tblFocusCell(r, c) {
+    var ins = document.getElementById('tblGrid').getElementsByTagName('input');
+    var own = tblOwners(tblModel());
+    if (!own[r] || !own[r][c]) return;
+    var o = own[r][c];
+    for (var i = 0; i < ins.length; i++) {
+        if (parseInt(ins[i].getAttribute('data-r'), 10) === o.r && parseInt(ins[i].getAttribute('data-c'), 10) === o.c) {
+            try { ins[i].focus(); ins[i].select(); } catch (e) {}
+            return;
+        }
+    }
+}
+function tblRect(own) {
+    if (!tbl.selA || !tbl.selB || !own.length) return null;
+    var r1 = Math.min(tbl.selA.r, tbl.selB.r), r2 = Math.max(tbl.selA.r, tbl.selB.r);
+    var c1 = Math.min(tbl.selA.c, tbl.selB.c), c2 = Math.max(tbl.selA.c, tbl.selB.c);
+    r2 = Math.min(r2, own.length - 1); c2 = Math.min(c2, own[0].length - 1);
+    // расширяем до целых объединённых ячеек
+    var changed = true, r, c;
+    while (changed) {
+        changed = false;
+        for (r = r1; r <= r2; r++) for (c = c1; c <= c2; c++) {
+            var o = own[r][c]; if (!o) continue;
+            if (o.r < r1) { r1 = o.r; changed = true; }
+            if (o.c < c1) { c1 = o.c; changed = true; }
+            if (o.r + o.rs - 1 > r2) { r2 = o.r + o.rs - 1; changed = true; }
+            if (o.c + o.cs - 1 > c2) { c2 = o.c + o.cs - 1; changed = true; }
+        }
+    }
+    return { r1: r1, r2: r2, c1: c1, c2: c2 };
+}
+function tblPaintSel() {
+    var own = tblOwners(tblModel()), rect = tblRect(own), tds = document.getElementById('tblGrid').getElementsByTagName('td');
+    for (var i = 0; i < tds.length; i++) {
+        var r = parseInt(tds[i].getAttribute('data-r'), 10), c = parseInt(tds[i].getAttribute('data-c'), 10);
+        if (rect && r >= rect.r1 && r <= rect.r2 && c >= rect.c1 && c <= rect.c2) addClass(tds[i], 'sel'); else removeClass(tds[i], 'sel');
+    }
+}
+function tblDown(e, r, c) {
+    if (e.shiftKey && tbl.selA) { tbl.selB = { r: r, c: c }; if (e.preventDefault) e.preventDefault(); }
+    else { tbl.selA = tbl.selB = { r: r, c: c }; }
+    tbl.drag = true;
+    tblPaintSel();
+}
+function tblOver(r, c) {
+    if (!tbl.drag) return;
+    tbl.selB = { r: r, c: c };
+    tblPaintSel();
+}
+function tblFocus(inp) {
+    if (tbl.drag) return;
+    var r = parseInt(inp.getAttribute('data-r'), 10), c = parseInt(inp.getAttribute('data-c'), 10);
+    if (!(tbl.selA && tbl.selB && (tbl.selA.r !== tbl.selB.r || tbl.selA.c !== tbl.selB.c))) { tbl.selA = tbl.selB = { r: r, c: c }; tblPaintSel(); }
+}
+function tblInput(inp) {
+    var r = parseInt(inp.getAttribute('data-r'), 10), c = parseInt(inp.getAttribute('data-c'), 10);
+    if (tbl.g[r][c] === inp.value) return;
+    tbl.g[r][c] = inp.value;
+    tblWrite(false);
+}
+function tblKey(e, inp) {
+    var k = e.keyCode, r = parseInt(inp.getAttribute('data-r'), 10), c = parseInt(inp.getAttribute('data-c'), 10);
+    if (k === 27) { tblClose(); if (tbl.ta) tbl.ta.focus(); return false; }
+    if (k !== 9 && k !== 13) return true;
+    if (e.preventDefault) e.preventDefault();
+    var m = tblModel(), own = tblOwners(m), list = [], i, a, b;
+    for (a = 0; a < m.rows; a++) for (b = 0; b < m.cols; b++) if (!m.cells[a][b].covered) list.push({ r: a, c: b });
+    if (k === 13) {
+        var o = own[r][c], nr = o.r + o.rs;
+        if (nr < m.rows) { tbl.selA = tbl.selB = { r: nr, c: c }; tblPaintSel(); tblFocusCell(nr, c); }
+        return false;
+    }
+    for (i = 0; i < list.length; i++) if (list[i].r === r && list[i].c === c) break;
+    var n = i + (e.shiftKey ? -1 : 1);
+    if (n >= list.length) { tbl.selA = tbl.selB = { r: m.rows - 1, c: 0 }; tblOp(null, 'rowBelow'); tbl.focusRC = null; tblFocusCell(m.rows, 0); return false; }
+    if (n < 0) return false;
+    tbl.selA = tbl.selB = list[n]; tblPaintSel(); tblFocusCell(list[n].r, list[n].c);
+    return false;
+}
+
+// ---- операции ----
+function tblOp(e, op) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (!tbl.ta || !tbl.g) return;
+    if (op === 'close') { var t0 = tbl.ta; tblClose(); t0.focus(); return; }
+    if (op === 'delTable') { tblRemoveTable(); return; }
+    var g = tbl.g, m = tblModel(), own = tblOwners(m), rect = tblRect(own) || { r1: 0, r2: 0, c1: 0, c2: 0 };
+    var rows = g.length, cols = g[0].length, r, c, k, o, row;
+    var same = function (a1, b1, a2, b2) { var x = own[a1] && own[a1][b1], y = own[a2] && own[a2][b2]; return x && y && x.r === y.r && x.c === y.c; };
+    var focus = { r: rect.r1, c: rect.c1 };
+
+    if (op === 'rowAbove' || op === 'rowBelow') {
+        var at = op === 'rowAbove' ? rect.r1 : rect.r2 + 1;           // индекс новой строки
+        row = [];
+        for (c = 0; c < cols; c++) {
+            if (at > 0 && at < rows && same(at - 1, c, at, c)) { o = own[at][c]; row.push(c === o.c ? '^' : '>'); }
+            else row.push('');
+        }
+        g.splice(at, 0, row);
+        focus = { r: at, c: rect.c1 };
+    } else if (op === 'colLeft' || op === 'colRight') {
+        var ac = op === 'colLeft' ? rect.c1 : rect.c2 + 1;
+        for (r = 0; r < rows; r++) g[r].splice(ac, 0, (ac > 0 && ac < cols && same(r, ac - 1, r, ac)) ? '>' : '');
+        focus = { r: rect.r1, c: ac };
+    } else if (op === 'delRow') {
+        if (rect.r2 - rect.r1 + 1 >= rows) { tblRemoveTable(); return; }
+        // объединение начинается в удаляемых строках и идёт ниже - текст в первую оставшуюся строку
+        for (c = 0; c < cols; c++) {
+            o = own[rect.r1] && own[rect.r1][c];
+            for (r = rect.r1; r <= rect.r2; r++) {
+                o = own[r][c];
+                if (o && o.r === r && o.c === c && o.r + o.rs - 1 > rect.r2) g[rect.r2 + 1][c] = g[r][c];
+            }
+        }
+        g.splice(rect.r1, rect.r2 - rect.r1 + 1);
+        focus = { r: Math.min(rect.r1, g.length - 1), c: rect.c1 };
+    } else if (op === 'delCol') {
+        if (rect.c2 - rect.c1 + 1 >= cols) { tblRemoveTable(); return; }
+        for (r = 0; r < rows; r++) for (c = rect.c1; c <= rect.c2; c++) {
+            o = own[r][c];
+            if (o && o.r === r && o.c === c && o.c + o.cs - 1 > rect.c2) {
+                g[r][rect.c2 + 1] = g[r][c];                                    // текст владельца - в следующий столбец
+                for (k = r + 1; k < r + o.rs; k++) g[k][rect.c2 + 1] = '^';     // строки ниже: ">" -> "^"
+            }
+        }
+        for (r = 0; r < rows; r++) g[r].splice(rect.c1, rect.c2 - rect.c1 + 1);
+        focus = { r: rect.r1, c: Math.min(rect.c1, g[0].length - 1) };
+    } else if (op === 'merge') {
+        if (rect.r1 === rect.r2 && rect.c1 === rect.c2) { alert('Выделите несколько ячеек мышью (или Shift+щелчок), чтобы объединить их.'); return; }
+        var texts = [];
+        for (r = rect.r1; r <= rect.r2; r++) for (c = rect.c1; c <= rect.c2; c++) {
+            o = own[r][c];
+            if (o && o.r === r && o.c === c && !m.cells[r][c].mark) {
+                var t = String(g[r][c] || '').replace(/^\s+|\s+$/g, '');
+                if (t) texts.push(t);
+            }
+        }
+        for (r = rect.r1; r <= rect.r2; r++) for (c = rect.c1; c <= rect.c2; c++) {
+            if (r === rect.r1 && c === rect.c1) g[r][c] = texts.join(' ');
+            else g[r][c] = (c === rect.c1) ? '^' : '>';
+        }
+    } else if (op === 'split') {
+        var any = false;
+        for (r = rect.r1; r <= rect.r2; r++) for (c = rect.c1; c <= rect.c2; c++) {
+            o = own[r][c];
+            if (o && !(o.r === r && o.c === c)) { g[r][c] = ''; any = true; }
+        }
+        if (!any) { alert('Выделенная ячейка не объединена.'); return; }
+    }
+    tbl.selA = tbl.selB = focus;
+    tbl.focusRC = focus;
+    tblWrite(true);
+    tblRender();
+}
+
+</script>
+</body>
+
+</html>
