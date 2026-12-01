@@ -316,6 +316,63 @@ function cbSend(cmd, arg) {
     return false;
 }
 
+// Панель справа в Word: щелчок, которым панель забирает фокус у документа, доходит до страницы
+// только как mousedown - click теряется, и кнопки "не реагируют". Если click не пришёл,
+// повторяем его сами (и dblclick для двойного щелчка); запоздавший настоящий click гасим.
+(function () {
+    var inPane = false;
+    try { inPane = !!window.external && typeof window.external.CbCommand !== 'undefined'; } catch (e) {}
+    if (!inPane || !document.addEventListener) return;
+    var downEl = null, downAt = 0, gotClick = false, upOther = false, timer = null;
+    var prevEl = null, prevAt = 0, gotDbl = false, dblTimer = null;
+    var synthEl = null, synthAt = 0;
+    function now() { return new Date().getTime(); }
+    function typing(el) {
+        var t = (el.tagName || '').toLowerCase(), ty = (el.type || '').toLowerCase();
+        return t === 'textarea' || t === 'select' || t === 'option' ||
+            (t === 'input' && ty !== 'checkbox' && ty !== 'radio' && ty !== 'button' && ty !== 'submit');
+    }
+    document.addEventListener('mousedown', function (e) {
+        if (e.button !== 0 || !e.target || e.target.nodeType !== 1) return;
+        var el = e.target, t = now();
+        if (el === prevEl && t - prevAt < 500) {
+            gotDbl = false;
+            if (dblTimer) clearTimeout(dblTimer);
+            dblTimer = setTimeout(function () {
+                dblTimer = null;
+                if (gotDbl || !el.parentNode) return;
+                try {
+                    var ev = document.createEvent('MouseEvents');
+                    ev.initMouseEvent('dblclick', true, true, window, 2, 0, 0, 0, 0, false, false, false, false, 0, null);
+                    el.dispatchEvent(ev);
+                } catch (x) {}
+            }, 350);
+        }
+        prevEl = el; prevAt = t;
+        if (typing(el)) return;
+        downEl = el; downAt = t; gotClick = false; upOther = false;
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(function () {
+            timer = null;
+            if (gotClick || upOther || !el.parentNode) return;
+            synthEl = el; synthAt = now();
+            try { el.click(); } catch (x) {}
+        }, 300);
+    }, true);
+    document.addEventListener('mouseup', function (e) {
+        if (downEl && e.target !== downEl) upOther = true;     // выделение/перетаскивание - не щелчок
+    }, true);
+    document.addEventListener('click', function (e) {
+        if (synthEl && e.target === synthEl && now() - synthAt < 1500 && e.isTrusted !== false && e.detail > 0) {
+            synthEl = null;
+            e.stopPropagation(); e.preventDefault();             // настоящий click после нашего
+            return;
+        }
+        gotClick = true;
+    }, true);
+    document.addEventListener('dblclick', function () { gotDbl = true; }, true);
+})();
+
 function hasClass(el, cls) {
     if (!el || typeof el.className !== 'string') return false;
     return (' ' + el.className + ' ').indexOf(' ' + cls + ' ') !== -1;

@@ -330,7 +330,7 @@ function hostRec(numText, level) {
 // typed = 1: номера в документе набраны текстом, а не списком Word
 function setHostInfo(numText, level, self, prevNum, prevLevel, typed) {
     var key = [numText, level, self, prevNum, prevLevel, typed].join('|');
-    if (key === hostKey && clauseNode) return;              // место вставки не изменилось
+    if (key === hostKey && clauseNode) { finishPendingInsert(); return; }   // место вставки не изменилось
     hostKey = key;
     host = hostRec(numText, level);
     host.self = !!self;
@@ -339,13 +339,28 @@ function setHostInfo(numText, level, self, prevNum, prevLevel, typed) {
     // список Word не продолжит номера, набранные текстом - вставляем номера тоже текстом
     if (host.typed && settings.wordList) { settings.wordList = false; syncButtons(); }
     if (clauseNode) render();
+    finishPendingInsert();
 }
 var hostKey = '';
 // Вернулись в окно - курсор в документе мог переместиться: просим VBA прислать место вставки заново
+function requestHostInfo() {
+    try { if (!cbSend('hostinfo', '')) window.location.href = 'vba:hostinfo:'; } catch (e) {}
+}
+// В панели запрос к Word прямо в момент щелчка "съедает" click (кнопка "Вставить" не срабатывала) -
+// поэтому запрос откладывается, а вставка до его выполнения сначала обновляет место вставки
+var hostTimer = null, pendingInsert = false, insertTimer = null;
 addEvent(window, 'focus', function () {
     if (!clauseNode) return;
-    try { if (!cbSend('hostinfo', '')) window.location.href = 'vba:hostinfo:'; } catch (e) {}
+    if (!paneMode) { requestHostInfo(); return; }
+    if (hostTimer) clearTimeout(hostTimer);
+    hostTimer = setTimeout(function () { hostTimer = null; if (!pendingInsert) requestHostInfo(); }, 400);
 });
+function finishPendingInsert() {
+    if (!pendingInsert) return;
+    pendingInsert = false;
+    if (insertTimer) { clearTimeout(insertTimer); insertTimer = null; }
+    setTimeout(doInsert, 0);
+}
 function effectiveLevel() { return settings.level || (host.found ? Math.min(host.level, 9) : 1); }
 
 // Номера в договоре: родительские номера берутся у ближайшего пункта выше,
@@ -995,8 +1010,21 @@ function collectValues() {
 }
 
 function handleInsertClick() {
-    if (insertButton.disabled) return false;
+    if (insertButton.disabled || pendingInsert) return false;
     closeOptions();
+    if (paneMode && hostTimer) {
+        // панель только что получила фокус - сначала узнаём, где курсор в документе
+        clearTimeout(hostTimer); hostTimer = null;
+        pendingInsert = true;
+        insertTimer = setTimeout(function () { insertTimer = null; finishPendingInsert(); }, 1500);
+        requestHostInfo();
+        return false;
+    }
+    doInsert();
+    return false;
+}
+function doInsert() {
+    if (insertButton.disabled) return;
     try {
         var listMode = settings.wordList && settings.numbered && !settings.bullet;
         var result = convertPreviewToWordML(previewArea, listMode, settings.style);

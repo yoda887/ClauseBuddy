@@ -15,7 +15,7 @@
 '   (apply.cmd ждёт выхода из Word; панель ставится с запросом прав администратора).
 Option Explicit
 
-Public Const ADDON_VERSION As String = "1.3.4"     ' версия этого шаблона (= manifest.txt выпуска)
+Public Const ADDON_VERSION As String = "1.3.5"     ' версия этого шаблона (= manifest.txt выпуска)
 Public Const GH_REPO As String = "yoda887/ClauseBuddy"
 
 Private Const CHECK_HOURS As Long = 6
