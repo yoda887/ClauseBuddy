@@ -269,6 +269,12 @@ End Sub
 Private Sub PaneRun(ByVal api As Object, ByVal js As String)
     Dim kinds As Variant, k As Variant, doc As Object, done As Boolean
     On Error Resume Next
+    ' 1.4+: Exec выполняет скрипт в панели, из которой пришла команда (и для страниц зоны "Интернет")
+    If Val(api.Version()) >= 1.4 Then
+        api.Exec js
+        Err.Clear
+        Exit Sub
+    End If
     If Val(api.Version()) >= 1.2 Then
         kinds = Array("search", "browse")
         For Each k In kinds

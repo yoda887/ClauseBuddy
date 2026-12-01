@@ -234,8 +234,19 @@ End Function
 
 Private Sub RunScript(ByVal js As String)
     On Error Resume Next
-    PageDoc().parentWindow.execScript js, "JavaScript"
-    If Err.Number <> 0 Then Debug.Print "ClauseBuddy JS (" & js & "): " & Err.Description
+    Dim doc As Object, msg As String, v As Variant
+    Set doc = PageDoc()
+    If doc Is Nothing Then Exit Sub
+    ' ошибка внутри страницы - текстом в журнал (Immediate), а не "Ошибка 80020101"
+    doc.parentWindow.execScript "try{" & js & vbLf & "}catch(e){document.body.setAttribute('data-cberr',String(e&&e.message||e))}", "JavaScript"
+    If Err.Number <> 0 Then
+        msg = Err.Description
+    Else
+        v = doc.body.getAttribute("data-cberr")
+        If Not IsNull(v) Then msg = CStr(v)
+        If Len(msg) > 0 Then doc.body.removeAttribute "data-cberr"
+    End If
+    If Len(msg) > 0 Then Debug.Print "ClauseBuddy JS (" & Left$(js, 80) & "): " & msg
     Err.Clear
 End Sub
 

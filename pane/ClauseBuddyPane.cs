@@ -16,7 +16,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("ClauseBuddy Pane")]
 [assembly: AssemblyDescription("ClauseBuddy task pane for Microsoft Word")]
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
 [assembly: ComVisible(false)]
 
 namespace ClauseBuddyPane
@@ -104,7 +104,7 @@ namespace ClauseBuddyPane
 
         // ----- Для VBA -----
         public bool IsReady() { return ctpFactory != null && WordApp != null; }
-        public string Version() { return "1.3"; }
+        public string Version() { return "1.4"; }
 
         // Панель, из которой пришла последняя команда страницы
         internal static PaneControl LastActive;
@@ -251,6 +251,14 @@ namespace ClauseBuddyPane
         public object PageDocument(string kind)
         {
             PaneEntry best = null;
+            // v1.4: при нескольких окнах Word - страница активного окна (раньше могла вернуться чужая)
+            try
+            {
+                PaneEntry own = Find(WindowKey(Com.Get(WordApp, "ActiveWindow")) + "|" + kind);
+                if (own != null && own.Control != null && !own.Control.IsDisposed && IsVisible(own))
+                    return own.Control.DomDocument();
+            }
+            catch { }
             foreach (PaneEntry e in panes)
             {
                 if (e.Mode != kind || e.Control == null || e.Control.IsDisposed) continue;
@@ -393,6 +401,33 @@ namespace ClauseBuddyPane
             try { return browser.Document != null ? browser.Document.DomDocument : null; } catch { return null; }
         }
 
+        // v1.4: первый щелчок по панели, пока фокус в документе, Word "съедал" (WM_MOUSEACTIVATE ->
+        // MA_ACTIVATEANDEAT): кнопки не срабатывали, а поле ввода не получало клавиатуру.
+        // Окно страницы (Internet Explorer_Server) перехватывает это сообщение и не даёт съесть щелчок.
+        private ClickFix clickFix;
+        private void AttachClickFix()
+        {
+            try
+            {
+                IntPtr h = Native.FindChild(browser.Handle, "Internet Explorer_Server");
+                if (h == IntPtr.Zero) return;
+                if (clickFix != null && clickFix.Handle == h) return;
+                if (clickFix != null) clickFix.ReleaseHandle();
+                clickFix = new ClickFix(this);
+                clickFix.AssignHandle(h);
+            }
+            catch { }
+        }
+        internal void FocusLater(IntPtr h)
+        {
+            try { BeginInvoke(new MethodInvoker(delegate { Native.SetFocus(h); })); } catch { }
+        }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && clickFix != null) { try { clickFix.ReleaseHandle(); } catch { } clickFix = null; }
+            base.Dispose(disposing);
+        }
+
         public void FocusPage()
         {
             try { if (browser.Document != null) browser.Document.Focus(); } catch { }
@@ -408,6 +443,7 @@ namespace ClauseBuddyPane
         {
             if (browser.Document == null || e.Url == null || e.Url.ToString() == "about:blank" ||
                 e.Url.Scheme == "about") return;
+            AttachClickFix();
             if (IsPage)
             {
                 string k = mode;
@@ -467,9 +503,12 @@ namespace ClauseBuddyPane
         {
             try
             {
-                if (browser.Document == null || browser.Document.Window == null) return;
-                object win = browser.Document.Window.DomWindow;
-                win.GetType().InvokeMember("execScript", BindingFlags.InvokeMethod, null, win, new object[] { js, "JavaScript" });
+                if (browser.Document == null) return;
+                // v1.4: через document.parentWindow - Window.DomWindow не работает для страниц
+                // с пометкой зоны "Интернет" (saved from url)
+                object doc = browser.Document.DomDocument;
+                object win = Com.Get(doc, "parentWindow");
+                Com.Call(win, "execScript", js, "JavaScript");
             }
             catch { }
         }
@@ -557,6 +596,45 @@ namespace ClauseBuddyPane
                 MessageBox.Show("ClauseBuddy: ошибка макроса " + macro + "\n" + inner.Message, "ClauseBuddy");
                 return null;
             }
+        }
+    }
+
+    internal class ClickFix : NativeWindow
+    {
+        private const int WM_MOUSEACTIVATE = 0x21;
+        private const int MA_ACTIVATE = 1, MA_ACTIVATEANDEAT = 2, MA_NOACTIVATE = 3, MA_NOACTIVATEANDEAT = 4;
+        private readonly PaneControl owner;
+        public ClickFix(PaneControl o) { owner = o; }
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg != WM_MOUSEACTIVATE) return;
+            int r = (int)(long)m.Result;
+            if (r == MA_ACTIVATEANDEAT) m.Result = (IntPtr)MA_ACTIVATE;
+            else if (r == MA_NOACTIVATEANDEAT) m.Result = (IntPtr)MA_NOACTIVATE;
+            // клавиатура - странице (иначе набор текста уходит в документ)
+            if (Native.GetFocus() != Handle) owner.FocusLater(Handle);
+        }
+    }
+
+    internal static class Native
+    {
+        private delegate bool EnumProc(IntPtr h, IntPtr l);
+        [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr l);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr h, System.Text.StringBuilder sb, int n);
+        [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr h);
+        [DllImport("user32.dll")] public static extern IntPtr GetFocus();
+        public static IntPtr FindChild(IntPtr parent, string cls)
+        {
+            IntPtr found = IntPtr.Zero;
+            EnumChildWindows(parent, delegate (IntPtr h, IntPtr l)
+            {
+                var sb = new System.Text.StringBuilder(64);
+                GetClassName(h, sb, sb.Capacity);
+                if (sb.ToString() == cls) { found = h; return false; }
+                return true;
+            }, IntPtr.Zero);
+            return found;
         }
     }
 
