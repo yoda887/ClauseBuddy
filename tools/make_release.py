@@ -11,8 +11,6 @@ src = {
  'clause-parser.js': ('html/clause-parser.js', 'page'),
  'ClauseBuddyPane.dll': ('build/ClauseBuddyPane.dll', 'pane'),
  'ClauseBuddyPane.cs': ('pane/ClauseBuddyPane.cs', 'pane'),
- 'install_admin.cmd': ('pane/install_admin.cmd', 'pane'),
- 'uninstall_admin.cmd': ('pane/uninstall_admin.cmd', 'pane'),
  'README_IT.txt': ('pane/README_IT.txt', 'pane'),
 }
 if os.path.exists(out): shutil.rmtree(out)

@@ -61,6 +61,8 @@ namespace ClauseBuddyPane
         [DispId(10)] object PageDocument(string kind);
         [DispId(11)] bool PageVisible(string kind);
         [DispId(12)] bool ShowTool(string mode, int width, string tool);
+        // v1.4: диагностика щелчков (WM_MOUSEACTIVATE) - для отладки
+        [DispId(13)] string DebugInfo();
     }
 
     // ---------- Надстройка ----------
@@ -169,6 +171,18 @@ namespace ClauseBuddyPane
         }
 
         // Библиотека + инструмент (поля, проверка, похожие, подключение): запускается, когда страница загружена
+        public string DebugInfo()
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (PaneEntry e in panes)
+            {
+                sb.Append(e.Key).Append(": ");
+                try { sb.Append(e.Control != null ? e.Control.ClickDebug() : "-"); } catch (Exception x) { sb.Append(x.Message); }
+                sb.Append("; ");
+            }
+            return sb.ToString();
+        }
+
         public bool ShowTool(string mode, int width, string tool)
         {
             if (!ShowPane(mode, width)) return false;
@@ -404,28 +418,53 @@ namespace ClauseBuddyPane
         // v1.4: первый щелчок по панели, пока фокус в документе, Word "съедал" (WM_MOUSEACTIVATE ->
         // MA_ACTIVATEANDEAT): кнопки не срабатывали, а поле ввода не получало клавиатуру.
         // Окно страницы (Internet Explorer_Server) перехватывает это сообщение и не даёт съесть щелчок.
-        private ClickFix clickFix;
+        private readonly List<ClickFix> clickFixes = new List<ClickFix>();
+        private string attachError = "";
         private void AttachClickFix()
         {
             try
             {
-                IntPtr h = Native.FindChild(browser.Handle, "Internet Explorer_Server");
-                if (h == IntPtr.Zero) return;
-                if (clickFix != null && clickFix.Handle == h) return;
-                if (clickFix != null) clickFix.ReleaseHandle();
-                clickFix = new ClickFix(this);
-                clickFix.AssignHandle(h);
+                foreach (IntPtr h in Native.FindChildren(Handle, "Internet Explorer_Server"))
+                {
+                    bool have = false;
+                    foreach (ClickFix f in clickFixes) if (f.Handle == h) { have = true; break; }
+                    if (have) continue;
+                    ClickFix cf = new ClickFix(this);
+                    cf.AssignHandle(h);
+                    clickFixes.Add(cf);
+                }
             }
-            catch { }
-        }
-        internal void FocusLater(IntPtr h)
-        {
-            try { BeginInvoke(new MethodInvoker(delegate { Native.SetFocus(h); })); } catch { }
+            catch (Exception x) { attachError = x.GetType().Name + ": " + x.Message; }
         }
         protected override void Dispose(bool disposing)
         {
-            if (disposing && clickFix != null) { try { clickFix.ReleaseHandle(); } catch { } clickFix = null; }
+            if (disposing) { foreach (ClickFix f in clickFixes) { try { f.ReleaseHandle(); } catch { } } clickFixes.Clear(); }
             base.Dispose(disposing);
+        }
+
+        internal void ReplayClick(IntPtr h, int x, int y)
+        {
+            IntPtr lp = (IntPtr)((y << 16) | (x & 0xFFFF));
+            try
+            {
+                BeginInvoke(new MethodInvoker(delegate
+                {
+                    Native.PostMessage(h, 0x201, (IntPtr)1, lp);   // WM_LBUTTONDOWN, MK_LBUTTON
+                    Native.PostMessage(h, 0x202, IntPtr.Zero, lp); // WM_LBUTTONUP
+                }));
+            }
+            catch { }
+        }
+        public string ClickDebug()
+        {
+            AttachClickFix();
+            var sb = new System.Text.StringBuilder();
+            sb.Append("n=").Append(clickFixes.Count).Append(" err=").Append(attachError).Append(" tid=").Append(Native.GetCurrentThreadId());
+            foreach (ClickFix f in clickFixes) { uint pid; sb.Append(" wtid=").Append(Native.GetWindowThreadProcessId(f.Handle, out pid)); }
+            foreach (ClickFix f in clickFixes)
+                sb.Append(" [").Append(f.Handle.ToString("X")).Append(Native.IsWindowVisible(f.Handle) ? " vis" : " hid")
+                  .Append(" seen=").Append(f.Seen).Append(" eaten=").Append(f.Eaten).Append(" downs=").Append(f.Downs).Append(" last=").Append(f.Last).Append("]");
+            return sb.ToString();
         }
 
         public void FocusPage()
@@ -601,19 +640,30 @@ namespace ClauseBuddyPane
 
     internal class ClickFix : NativeWindow
     {
-        private const int WM_MOUSEACTIVATE = 0x21;
-        private const int MA_ACTIVATE = 1, MA_ACTIVATEANDEAT = 2, MA_NOACTIVATE = 3, MA_NOACTIVATEANDEAT = 4;
+        private const int WM_MOUSEACTIVATE = 0x21, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202;
+        private const int MA_ACTIVATEANDEAT = 2, MA_NOACTIVATEANDEAT = 4;
         private readonly PaneControl owner;
+        internal int Seen, Eaten, Downs;
+        internal string Last = "";
         public ClickFix(PaneControl o) { owner = o; }
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == WM_LBUTTONDOWN) Downs++;
             base.WndProc(ref m);
             if (m.Msg != WM_MOUSEACTIVATE) return;
+            Seen++;
             int r = (int)(long)m.Result;
-            if (r == MA_ACTIVATEANDEAT) m.Result = (IntPtr)MA_ACTIVATE;
-            else if (r == MA_NOACTIVATEANDEAT) m.Result = (IntPtr)MA_NOACTIVATE;
-            // клавиатура - странице (иначе набор текста уходит в документ)
-            if (Native.GetFocus() != Handle) owner.FocusLater(Handle);
+            Last = r.ToString() + "/" + ((int)(long)m.LParam & 0xFFFF).ToString("X") + "-" + (((int)(long)m.LParam >> 16) & 0xFFFF).ToString("X");
+            // Word "съедает" щелчок, которым панель забирает фокус у документа. Активацию оставляем как есть
+            // (иначе клавиатура не переходит в панель), а сам щелчок повторяем, когда панель уже активна.
+            int msgHi = ((int)(long)m.LParam >> 16) & 0xFFFF;
+            if ((r == MA_ACTIVATEANDEAT || r == MA_NOACTIVATEANDEAT) && msgHi == WM_LBUTTONDOWN)
+            {
+                Eaten++;
+                Native.POINT pt;
+                if (Native.GetCursorPos(out pt) && Native.ScreenToClient(Handle, ref pt))
+                    owner.ReplayClick(Handle, pt.X, pt.Y);
+            }
         }
     }
 
@@ -624,6 +674,26 @@ namespace ClauseBuddyPane
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr h, System.Text.StringBuilder sb, int n);
         [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr h);
         [DllImport("user32.dll")] public static extern IntPtr GetFocus();
+        [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
+        [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+        [DllImport("user32.dll")] public static extern bool ScreenToClient(IntPtr h, ref POINT p);
+        [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+        public static string ClassOf(IntPtr h) { var sb = new System.Text.StringBuilder(64); GetClassName(h, sb, sb.Capacity); return sb.ToString(); }
+        public static List<IntPtr> FindChildren(IntPtr parent, string cls)
+        {
+            List<IntPtr> found = new List<IntPtr>();
+            EnumChildWindows(parent, delegate (IntPtr h, IntPtr l)
+            {
+                var sb = new System.Text.StringBuilder(64);
+                GetClassName(h, sb, sb.Capacity);
+                if (sb.ToString() == cls) found.Add(h);
+                return true;
+            }, IntPtr.Zero);
+            return found;
+        }
         public static IntPtr FindChild(IntPtr parent, string cls)
         {
             IntPtr found = IntPtr.Zero;

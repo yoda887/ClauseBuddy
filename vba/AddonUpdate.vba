@@ -12,10 +12,10 @@
 ' Проверка: через 30 с после запуска Word, при открытии библиотеки и раз в CHECK_HOURS часов.
 ' Обновление (только по кнопке пользователя): файлы скачиваются и сверяются по SHA-256 из manifest.txt;
 '   страницы (HTML/JS) заменяются сразу; шаблон и панель ставятся после закрытия Word
-'   (apply.cmd ждёт выхода из Word; панель ставится с запросом прав администратора).
+'   (apply.cmd ждёт выхода из Word; новая панель - в папку данных install\Pane_<версия> с pane_user.reg).
 Option Explicit
 
-Public Const ADDON_VERSION As String = "1.3.6"     ' версия этого шаблона (= manifest.txt выпуска)
+Public Const ADDON_VERSION As String = "1.3.7"     ' версия этого шаблона (= manifest.txt выпуска)
 Public Const GH_REPO As String = "yoda887/ClauseBuddy"
 
 Private Const CHECK_HOURS As Long = 6
@@ -282,12 +282,14 @@ Public Function ApplyUpdate() As String
     lastStep = "папка обновления"
     upd = UpdateDir()
     stage = upd & "\stage"
-    paneDir = upd & "\pane"
+    ' панель - в папку данных ClauseBuddy (видимую), не в скрытую папку обновлений:
+    ' автоматический запуск установщика из AppData антивирус (Avast) принимал за угрозу
+    paneDir = Utils.DataFolder() & "\install\Pane_" & avPane
     If fso.FolderExists(stage) Then fso.DeleteFolder stage, True
     fso.CreateFolder stage
     If wantP Then
-        If fso.FolderExists(paneDir) Then fso.DeleteFolder paneDir, True
-        fso.CreateFolder paneDir
+        If Not fso.FolderExists(Utils.DataFolder() & "\install") Then fso.CreateFolder Utils.DataFolder() & "\install"
+        If Not fso.FolderExists(paneDir) Then fso.CreateFolder paneDir
     End If
 
     ' 1. Скачать и проверить всё нужное (пока ничего не заменяем)
@@ -311,7 +313,11 @@ Public Function ApplyUpdate() As String
         End If
     Next f
     If wantT And Not haveTemplate Then ApplyUpdate = "Обновление не установлено: в базе нет файла шаблона.": GoTo Finish
-    If wantP And Not fso.FileExists(paneDir & "\install_admin.cmd") Then wantP = False
+    If wantP And Not fso.FileExists(paneDir & "\ClauseBuddyPane.dll") Then wantP = False
+    If wantP Then
+        lastStep = "файл регистрации панели"
+        WritePaneReg paneDir
+    End If
 
     ' 2. Страницы - сразу в папку ClauseBuddy
     lastStep = "замена страниц"
@@ -338,15 +344,24 @@ Public Function ApplyUpdate() As String
         CloudSync.WriteTextUtf8 upd & "\pending.txt", avVer & vbCrLf & ThisDocument.FullName
     End If
     lastStep = "скрипт установки"
-    WriteApplyScript upd, wantT, wantP
-    lastStep = "запуск скрипта"
-    Shell "cmd.exe /c """ & upd & "\apply.cmd""", vbHide
+    If wantT Then
+        WriteApplyScript upd, wantT, False
+        lastStep = "запуск скрипта"
+        Shell "cmd.exe /c """ & upd & "\apply.cmd""", vbHide
+    End If
 
     msg = "Обновление " & avVer & " загружено и проверено."
     If pagesOk > 0 Then msg = msg & vbCrLf & "Страницы ClauseBuddy обновлены (" & pagesOk & ")."
     If pagesErr <> "" Then msg = msg & vbCrLf & "Не удалось заменить страницы (нет прав на папку " & Utils.DataFolder() & "?):" & pagesErr
     If wantT Then msg = msg & vbCrLf & vbCrLf & "Закройте Word: шаблон обновится автоматически, при следующем запуске будет версия " & avVer & "."
-    If wantP Then msg = msg & vbCrLf & "После закрытия Word Windows попросит права администратора, чтобы обновить панель до " & avPane & "."
+    If wantP Then
+        msg = msg & vbCrLf & vbCrLf & "Новая панель " & avPane & " скачана в папку:" & vbCrLf & "  " & paneDir & vbCrLf & _
+              "Закройте Word и дважды щёлкните в этой папке файл pane_user.reg (права администратора не нужны). " & _
+              "Папку после этого не удаляйте - Word загружает панель из неё."
+        On Error Resume Next
+        Shell "explorer.exe """ & paneDir & """", vbNormalFocus
+        On Error GoTo Failed
+    End If
     ApplyUpdate = msg
     Snooze OfferKey()                 ' не напоминать до перезапуска
     GoTo Finish
@@ -356,6 +371,40 @@ Finish:
     Application.StatusBar = ""
     busy = False
 End Function
+
+' Файл регистрации панели только для текущего пользователя (HKCU, без прав администратора)
+Private Sub WritePaneReg(ByVal paneDir As String)
+    Dim asm As String, cb As String, s As String, i As Long, guid As Variant, cls As Variant, prog As Variant
+    Dim base As String, vals As String, st As Object
+    asm = "ClauseBuddyPane, Version=" & avPane & ".0.0, Culture=neutral, PublicKeyToken=null"
+    cb = "file:///" & Replace(paneDir, "\", "/") & "/ClauseBuddyPane.dll"
+    guid = Array("{D08B3022-3BA9-48BC-9DCE-9D6EA74FC80F}", "{AAD10F05-4D2A-4331-A36D-14F61B89E10A}")
+    cls = Array("ClauseBuddyPane.Connect", "ClauseBuddyPane.PaneControl")
+    prog = Array("ClauseBuddy.Pane", "ClauseBuddy.PaneControl")
+    s = "Windows Registry Editor Version 5.00" & vbCrLf & vbCrLf & _
+        "; ClauseBuddy Pane " & avPane & " - регистрация для текущего пользователя (без прав администратора)" & vbCrLf & vbCrLf
+    For i = 0 To 1
+        base = "[HKEY_CURRENT_USER\Software\Classes\CLSID\" & guid(i)
+        vals = """Class""=""" & cls(i) & """" & vbCrLf & _
+               """Assembly""=""" & asm & """" & vbCrLf & _
+               """RuntimeVersion""=""v4.0.30319""" & vbCrLf & _
+               """CodeBase""=""" & cb & """" & vbCrLf
+        s = s & base & "]" & vbCrLf & "@=""" & cls(i) & """" & vbCrLf & vbCrLf & _
+            base & "\ProgId]" & vbCrLf & "@=""" & prog(i) & """" & vbCrLf & vbCrLf & _
+            base & "\InprocServer32]" & vbCrLf & "@=""mscoree.dll""" & vbCrLf & """ThreadingModel""=""Both""" & vbCrLf & vals & vbCrLf & _
+            base & "\InprocServer32\" & avPane & ".0.0]" & vbCrLf & vals & vbCrLf & _
+            "[HKEY_CURRENT_USER\Software\Classes\" & prog(i) & "]" & vbCrLf & "@=""" & cls(i) & """" & vbCrLf & vbCrLf & _
+            "[HKEY_CURRENT_USER\Software\Classes\" & prog(i) & "\CLSID]" & vbCrLf & "@=""" & guid(i) & """" & vbCrLf & vbCrLf
+    Next i
+    ' Word отключает надстройку после неудачной загрузки - вернуть "загружать при запуске"
+    s = s & "[HKEY_CURRENT_USER\Software\Microsoft\Office\Word\Addins\ClauseBuddy.Pane]" & vbCrLf & _
+        """FriendlyName""=""ClauseBuddy Pane""" & vbCrLf & """LoadBehavior""=dword:00000003" & vbCrLf
+    Set st = CreateObject("ADODB.Stream")
+    st.Type = 2: st.Charset = "unicode": st.Open
+    st.WriteText s
+    st.SaveToFile paneDir & "\pane_user.reg", 2
+    st.Close
+End Sub
 
 ' f = Array(имя, вид, размер, sha256). "" - успешно
 Private Function Download(ByVal f As Variant, ByRef data() As Byte) As String

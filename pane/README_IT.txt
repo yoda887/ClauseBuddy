@@ -7,7 +7,12 @@
     клавиатура сразу переходит в панель (раньше набор текста уходил в документ).
   - Exec выполняет скрипт через document.parentWindow (работает и для страниц зоны "Интернет").
   - PageDocument при нескольких окнах Word возвращает страницу активного окна.
-  Установка, реестр, сеть - без изменений; изменился только код сборки.
+  Установка для текущего пользователя (без прав администратора, без RegAsm): обновление ClauseBuddy
+  кладёт панель в <папка данных>\install\Pane_<версия> вместе с pane_user.reg; закройте Word и дважды
+  щёлкните pane_user.reg. Регистрация - в HKEY_CURRENT_USER\Software\Classes (CLSID и ProgId панели)
+  и HKCU\Software\Microsoft\Office\Word\Addins\ClauseBuddy.Pane (LoadBehavior=3). Папку не удалять.
+  Прежний установщик install_admin.cmd (RegAsm, Program Files) больше не рассылается обновлением:
+  антивирус Avast блокировал его запуск из AppData (IDP.HELU.PSOD12).
 
 ВЕРСИЯ 1.3 (01.12.2026)
   - Команды страниц передаются через window.external.CbCommand (ObjectForScripting), а не только
