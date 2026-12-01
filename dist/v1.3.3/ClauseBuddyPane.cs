@@ -1,0 +1,583 @@
+﻿// ClauseBuddy Pane - панель ClauseBuddy в правой части окна Word (как у надстроек).
+//
+// Небольшая COM-надстройка Word без VSTO: создаёт встроенную панель задач (Custom Task Pane)
+// и показывает в ней ту же страницу template.html, что и окна поиска/просмотра.
+// Вся логика остаётся в VBA (ClauseBuddy_Core.dotm): панель берёт данные и выполняет команды
+// через Application.Run, а VBA обновляет панель через COMAddIns("ClauseBuddy.Pane").Object.
+//
+// Сборка и регистрация - install.cmd (компилятор .NET Framework 4, есть в Windows; права администратора не нужны).
+// Совместимо с C# 5 (csc.exe из .NET Framework 4.x).
+
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+[assembly: AssemblyTitle("ClauseBuddy Pane")]
+[assembly: AssemblyDescription("ClauseBuddy task pane for Microsoft Word")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: ComVisible(false)]
+
+namespace ClauseBuddyPane
+{
+    // ---------- COM-интерфейсы Office (объявлены здесь, чтобы не зависеть от сборок взаимодействия) ----------
+
+    // Extensibility.IDTExtensibility2 - обязательный интерфейс COM-надстройки
+    [ComVisible(true), Guid("B65AD801-ABAF-11D0-BB8B-00A0C90F2744"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    public interface IDTExtensibility2
+    {
+        // custom - SAFEARRAY(VARIANT)*: без явного MarshalAs .NET ждёт интерфейс _Array и падает при загрузке (v1.0)
+        [DispId(1)] void OnConnection([In, MarshalAs(UnmanagedType.IDispatch)] object Application, [In] int ConnectMode,
+                                      [In, MarshalAs(UnmanagedType.IDispatch)] object AddInInst, [In] [MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_VARIANT)] ref Array custom);
+        [DispId(2)] void OnDisconnection([In] int RemoveMode, [In] [MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_VARIANT)] ref Array custom);
+        [DispId(3)] void OnAddInsUpdate([In] [MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_VARIANT)] ref Array custom);
+        [DispId(4)] void OnStartupComplete([In] [MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_VARIANT)] ref Array custom);
+        [DispId(5)] void OnBeginShutdown([In] [MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_VARIANT)] ref Array custom);
+    }
+
+    // Office.ICustomTaskPaneConsumer - Word передаёт фабрику панелей задач
+    [ComVisible(true), Guid("000C033E-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    public interface ICustomTaskPaneConsumer
+    {
+        [DispId(1)] void CTPFactoryAvailable([In, MarshalAs(UnmanagedType.IDispatch)] object CTPFactoryInst);
+    }
+
+    // Интерфейс для VBA: Application.COMAddIns("ClauseBuddy.Pane").Object
+    [ComVisible(true), Guid("3CC6AD32-B696-44E5-A9F2-D74977186BD2"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    public interface IClauseBuddyPane
+    {
+        [DispId(1)] bool ShowPane(string mode, int width);
+        [DispId(2)] void HidePane(string mode);
+        [DispId(3)] void RefreshAll(string json);
+        [DispId(4)] bool IsReady();
+        [DispId(5)] string Version();
+        // v1.1: ответ VBA странице панели, из которой пришла команда (как у окон: Exec / PageValue)
+        [DispId(6)] void Exec(string js);
+        [DispId(7)] string PageValue(string elementId);
+        // v1.2: страницы редактора и вставки в панели (вместо отдельных окон)
+        [DispId(8)] bool OpenPage(string kind, string url, string title, int width);
+        [DispId(9)] void ClosePage(string kind);
+        [DispId(10)] object PageDocument(string kind);
+        [DispId(11)] bool PageVisible(string kind);
+        [DispId(12)] bool ShowTool(string mode, int width, string tool);
+    }
+
+    // ---------- Надстройка ----------
+    [ComVisible(true), Guid("D08B3022-3BA9-48BC-9DCE-9D6EA74FC80F"), ProgId("ClauseBuddy.Pane"),
+     ClassInterface(ClassInterfaceType.None), ComDefaultInterface(typeof(IClauseBuddyPane))]
+    public class Connect : IDTExtensibility2, ICustomTaskPaneConsumer, IClauseBuddyPane
+    {
+        internal static object WordApp;
+        private object ctpFactory;
+        private readonly List<PaneEntry> panes = new List<PaneEntry>();
+
+        private class PaneEntry
+        {
+            public string Key;      // окно Word + режим
+            public string Mode;
+            public object Ctp;      // Office.CustomTaskPane
+            public PaneControl Control;
+            public string Window;                       // ключ окна Word
+            public List<PaneEntry> Restore;             // что показать после закрытия страницы
+        }
+
+        // ----- IDTExtensibility2 -----
+        public void OnConnection(object Application, int ConnectMode, object AddInInst, [MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_VARIANT)] ref Array custom)
+        {
+            WordApp = Application;
+            try { Com.Set(AddInInst, "Object", this); } catch { }      // для VBA: COMAddIns(...).Object
+        }
+        public void OnDisconnection(int RemoveMode, [MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_VARIANT)] ref Array custom)
+        {
+            foreach (PaneEntry e in panes) { try { Com.Call(e.Ctp, "Delete"); } catch { } }
+            panes.Clear();
+            ctpFactory = null;
+            WordApp = null;
+        }
+        public void OnAddInsUpdate([MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_VARIANT)] ref Array custom) { }
+        public void OnStartupComplete([MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_VARIANT)] ref Array custom) { }
+        public void OnBeginShutdown([MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_VARIANT)] ref Array custom) { }
+
+        // ----- ICustomTaskPaneConsumer -----
+        public void CTPFactoryAvailable([In, MarshalAs(UnmanagedType.IDispatch)] object CTPFactoryInst) { ctpFactory = CTPFactoryInst; }
+
+        // ----- Для VBA -----
+        public bool IsReady() { return ctpFactory != null && WordApp != null; }
+        public string Version() { return "1.3"; }
+
+        // Панель, из которой пришла последняя команда страницы
+        internal static PaneControl LastActive;
+
+        private PaneControl Target()
+        {
+            if (LastActive != null && !LastActive.IsDisposed) return LastActive;
+            foreach (PaneEntry e in panes) if (e.Control != null && !e.Control.IsDisposed) return e.Control;
+            return null;
+        }
+
+        public void Exec(string js)
+        {
+            PaneControl c = Target();
+            if (c != null) c.Exec(js);
+        }
+
+        public string PageValue(string elementId)
+        {
+            PaneControl c = Target();
+            return c != null ? c.PageValue(elementId) : "";
+        }
+
+        // Показать панель режима ("search" / "browse") у активного окна документа
+        public bool ShowPane(string mode, int width)
+        {
+            if (!IsReady()) return false;
+            mode = (mode == "browse") ? "browse" : "search";
+            try
+            {
+                object window = Com.Get(WordApp, "ActiveWindow");
+                string key = WindowKey(window) + "|" + mode;
+                PaneEntry entry = Find(key);
+                if (entry != null)
+                {
+                    try
+                    {
+                        Com.Set(entry.Ctp, "Visible", true);
+                        entry.Control.FocusPage();
+                        return true;
+                    }
+                    catch { panes.Remove(entry); }     // окно закрыто - панель недействительна, создаём заново
+                }
+                string title = mode == "browse" ? "ClauseBuddy — Папки" : "ClauseBuddy — Поиск";
+                object ctp = Com.Call(ctpFactory, "CreateCTP", "ClauseBuddy.PaneControl", title, window);
+                Com.Set(ctp, "DockPosition", 2);        // msoCTPDockPositionRight
+                if (width > 150) Com.Set(ctp, "Width", width);
+                object content = Com.Get(ctp, "ContentControl");
+                PaneControl ctl = content as PaneControl;
+                if (ctl == null) return false;
+                ctl.Init(mode);
+                Com.Set(ctp, "Visible", true);
+                entry = new PaneEntry { Key = key, Mode = mode, Ctp = ctp, Control = ctl, Window = WindowKey(window) };
+                panes.Add(entry);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("ClauseBuddy: не удалось открыть панель.\n" + ex.Message, "ClauseBuddy");
+                return false;
+            }
+        }
+
+        // Библиотека + инструмент (поля, проверка, похожие, подключение): запускается, когда страница загружена
+        public bool ShowTool(string mode, int width, string tool)
+        {
+            if (!ShowPane(mode, width)) return false;
+            try
+            {
+                mode = (mode == "browse") ? "browse" : "search";
+                PaneEntry entry = Find(WindowKey(Com.Get(WordApp, "ActiveWindow")) + "|" + mode);
+                if (entry == null || entry.Control == null) return false;
+                entry.Control.QueueTool(tool);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private static bool IsVisible(PaneEntry e)
+        {
+            try { return Convert.ToBoolean(Com.Get(e.Ctp, "Visible")); } catch { return false; }
+        }
+
+        // Страница "edit" / "insert" в своей панели у активного окна; остальные панели ClauseBuddy
+        // этого окна прячутся и возвращаются после ClosePage
+        public bool OpenPage(string kind, string url, string title, int width)
+        {
+            if (!IsReady()) return false;
+            try
+            {
+                object window = Com.Get(WordApp, "ActiveWindow");
+                string wkey = WindowKey(window);
+                string key = wkey + "|" + kind;
+                PaneEntry entry = Find(key);
+                if (entry != null)
+                {
+                    try { Com.Get(entry.Ctp, "Visible"); }
+                    catch { panes.Remove(entry); entry = null; }
+                }
+                List<PaneEntry> others = new List<PaneEntry>();
+                foreach (PaneEntry e in panes)
+                {
+                    if (e != entry && e.Window == wkey && IsVisible(e)) { others.Add(e); try { Com.Set(e.Ctp, "Visible", false); } catch { } }
+                }
+                if (entry == null)
+                {
+                    object ctp = Com.Call(ctpFactory, "CreateCTP", "ClauseBuddy.PaneControl", title, window);
+                    Com.Set(ctp, "DockPosition", 2);
+                    if (width > 150) Com.Set(ctp, "Width", width);
+                    PaneControl ctl = Com.Get(ctp, "ContentControl") as PaneControl;
+                    if (ctl == null) return false;
+                    entry = new PaneEntry { Key = key, Mode = kind, Ctp = ctp, Control = ctl, Window = wkey, Restore = new List<PaneEntry>() };
+                    panes.Add(entry);
+                }
+                if (others.Count > 0) entry.Restore = others;
+                else if (entry.Restore == null) entry.Restore = new List<PaneEntry>();
+                entry.Control.InitPage(kind, url);
+                Com.Set(entry.Ctp, "Visible", true);
+                entry.Control.FocusPage();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("ClauseBuddy: не удалось открыть панель.\n" + ex.Message, "ClauseBuddy");
+                return false;
+            }
+        }
+
+        public void ClosePage(string kind)
+        {
+            foreach (PaneEntry e in panes.ToArray())
+            {
+                if (e.Mode != kind) continue;
+                bool wasVisible = IsVisible(e);
+                try { Com.Set(e.Ctp, "Visible", false); } catch { }
+                if (wasVisible && e.Restore != null)
+                {
+                    foreach (PaneEntry r in e.Restore) { try { Com.Set(r.Ctp, "Visible", true); } catch { } }
+                    e.Restore = new List<PaneEntry>();
+                }
+            }
+        }
+
+        public object PageDocument(string kind)
+        {
+            PaneEntry best = null;
+            foreach (PaneEntry e in panes)
+            {
+                if (e.Mode != kind || e.Control == null || e.Control.IsDisposed) continue;
+                if (best == null || IsVisible(e)) best = e;
+            }
+            return best == null ? null : best.Control.DomDocument();
+        }
+
+        public bool PageVisible(string kind)
+        {
+            foreach (PaneEntry e in panes) if (e.Mode == kind && IsVisible(e)) return true;
+            return false;
+        }
+
+        public void HidePane(string mode)
+        {
+            foreach (PaneEntry e in panes)
+            {
+                if (e.Mode == mode || string.IsNullOrEmpty(mode)) { try { Com.Set(e.Ctp, "Visible", false); } catch { } }
+            }
+        }
+
+        // После изменений в базе (VBA Utils.NotifyDataChanged)
+        public void RefreshAll(string json)
+        {
+            List<PaneEntry> dead = new List<PaneEntry>();
+            foreach (PaneEntry e in panes)
+            {
+                try { e.Control.UpdateLibrary(json); } catch { dead.Add(e); }
+            }
+            foreach (PaneEntry d in dead) panes.Remove(d);
+        }
+
+        private PaneEntry Find(string key)
+        {
+            foreach (PaneEntry e in panes) if (e.Key == key) return e;
+            return null;
+        }
+
+        private static string WindowKey(object window)
+        {
+            try { return Convert.ToString(Com.Get(window, "Hwnd")); }               // Word 2013+
+            catch { }
+            try { return Convert.ToString(Com.Get(window, "Caption")); }
+            catch { return "w"; }
+        }
+    }
+
+    // ---------- Содержимое панели: веб-страница ClauseBuddy ----------
+    [ComVisible(true), Guid("AAD10F05-4D2A-4331-A36D-14F61B89E10A"), ProgId("ClauseBuddy.PaneControl"),
+     ClassInterface(ClassInterfaceType.AutoDispatch)]
+    public class PaneControl : UserControl
+    {
+        private WebBrowser browser;
+        private string mode = "search";
+        private string pageUrl = "";
+        private bool IsPage { get { return mode == "edit" || mode == "insert"; } }
+        private bool loaded;
+        private string pendingJson;
+
+        public PaneControl()
+        {
+            browser = new WebBrowser();
+            browser.Dock = DockStyle.Fill;
+            browser.ScriptErrorsSuppressed = true;
+            browser.IsWebBrowserContextMenuEnabled = false;
+            browser.AllowWebBrowserDrop = false;
+            browser.WebBrowserShortcutsEnabled = true;
+            browser.Navigating += OnNavigating;
+            // v1.3: команды страницы через window.external.CbCommand - работает и для страниц
+            // с пометкой зоны "Интернет" (saved from url), где переход на vba: не доходит до Navigating
+            browser.ObjectForScripting = this;
+            browser.DocumentCompleted += OnDocumentCompleted;
+            Controls.Add(browser);
+        }
+
+        // Init вызывается из ShowPane, а ShowPane - из макроса VBA. Пока тот макрос не завершился,
+        // Word не выполняет Application.Run ("Не удалось запустить указанный макрос"), поэтому страница
+        // загружается чуть позже, по таймеру, когда Word свободен (до 10 попыток).
+        private Timer loadTimer;
+        private int loadTries;
+
+        public void Init(string paneMode)
+        {
+            mode = paneMode;
+            browser.DocumentText = "<html><body style='font:13px Segoe UI;color:#888;padding:20px'>ClauseBuddy…</body></html>";
+            loadTries = 0;
+            if (loadTimer == null)
+            {
+                loadTimer = new Timer();
+                loadTimer.Interval = 300;
+                loadTimer.Tick += delegate { LoadPage(); };
+            }
+            loadTimer.Start();
+        }
+
+        private void LoadPage()
+        {
+            loadTries++;
+            object res = null;
+            // имя макроса: с проектом, с модулем или просто имя - запоминаем рабочий вариант
+            foreach (string pre in new string[] { "ClauseBuddyCore.ClauseBuddy.", "ClauseBuddy.", "" })
+            {
+                res = RunMacroQuiet(pre + "PanePageUrl");
+                if (res != null && Convert.ToString(res) != "") { MacroPrefix = pre; break; }
+            }
+            string url = res == null ? "" : Convert.ToString(res);
+            if (string.IsNullOrEmpty(url))
+            {
+                if (loadTries < 10) return;                    // Word ещё занят - следующая попытка
+                loadTimer.Stop();
+                browser.DocumentText = "<html><body style='font:13px Segoe UI;color:#666;padding:20px'>" +
+                    "ClauseBuddy: шаблон ClauseBuddy_Core.dotm не загружен или макросы отключены.</body></html>";
+                return;
+            }
+            loadTimer.Stop();
+            browser.Navigate(url);
+        }
+
+        // Страница редактора/вставки: адрес даёт VBA; та же страница уже загружена - не перезагружаем вставку
+        private string pendingTool;
+        public void QueueTool(string tool)
+        {
+            Connect.LastActive = this;
+            if (!loaded) { pendingTool = tool; return; }
+            BeginInvoke(new MethodInvoker(delegate { RunLater("PaneCommand", "tool", tool); }));
+        }
+
+        public void InitPage(string kind, string url)
+        {
+            mode = kind;
+            if (loadTimer != null) loadTimer.Stop();
+            if (kind == "insert" && url == pageUrl && browser.Document != null) return;
+            pageUrl = url;
+            browser.Navigate(url);
+        }
+
+        public object DomDocument()
+        {
+            try { return browser.Document != null ? browser.Document.DomDocument : null; } catch { return null; }
+        }
+
+        public void FocusPage()
+        {
+            try { if (browser.Document != null) browser.Document.Focus(); } catch { }
+        }
+
+        public void UpdateLibrary(string json)
+        {
+            if (!loaded) { pendingJson = json; return; }
+            InvokeScript("updateLibrary", json);
+        }
+
+        private void OnDocumentCompleted(object sender, WebBrowserDocumentCompletedEventArgs e)
+        {
+            if (browser.Document == null || e.Url == null || e.Url.ToString() == "about:blank" ||
+                e.Url.Scheme == "about") return;
+            if (IsPage)
+            {
+                string k = mode;
+                BeginInvoke(new MethodInvoker(delegate { RunLater("PanePageCommand", k, "pageready", ""); }));
+                return;
+            }
+            if (loaded) return;
+            loaded = true;
+            string json = Convert.ToString(RunMacro(MacroPrefix + "PaneLibraryJson"));
+            if (string.IsNullOrEmpty(json)) json = "{\"folders\":[],\"clauses\":[],\"defs\":[]}";
+            InvokeScript("initLibrary", json, mode);
+            if (pendingJson != null) { InvokeScript("updateLibrary", pendingJson); pendingJson = null; }
+            if (pendingTool != null)
+            {
+                string t = pendingTool; pendingTool = null;
+                Connect.LastActive = this;
+                BeginInvoke(new MethodInvoker(delegate { RunLater("PaneCommand", "tool", t); }));
+            }
+        }
+
+        // Команды страницы: vba:команда:аргумент -> макрос ClauseBuddy.PaneCommand
+        private void OnNavigating(object sender, WebBrowserNavigatingEventArgs e)
+        {
+            string url = e.Url != null ? e.Url.OriginalString : "";
+            if (!url.StartsWith("vba:", StringComparison.OrdinalIgnoreCase)) return;
+            e.Cancel = true;
+            string rest = Uri.UnescapeDataString(url.Substring(4));
+            int p = rest.IndexOf(':');
+            if (p < 0) return;
+            HandleCommand(rest.Substring(0, p), rest.Substring(p + 1));
+        }
+
+        // Вызов со страницы: window.external.CbCommand(команда, аргумент)
+        public void CbCommand(string cmd, string arg)
+        {
+            if (string.IsNullOrEmpty(cmd)) return;
+            HandleCommand(cmd, arg ?? "");
+        }
+
+        private void HandleCommand(string cmdRaw, string argRaw)
+        {
+            string cmd = cmdRaw.ToLowerInvariant();
+            string arg = (argRaw ?? "").Trim();
+            // после завершения события страницы - чтобы окна VBA не открывались внутри него
+            Connect.LastActive = this;
+            if (IsPage)
+            {
+                string k = mode;
+                BeginInvoke(new MethodInvoker(delegate { RunLater("PanePageCommand", k, cmd, arg); }));
+                return;
+            }
+            BeginInvoke(new MethodInvoker(delegate { RunMacro(MacroPrefix + "PaneCommand", cmd, arg); }));
+        }
+
+        // Выполнить JavaScript на странице (как execScript у окон VBA)
+        public void Exec(string js)
+        {
+            try
+            {
+                if (browser.Document == null || browser.Document.Window == null) return;
+                object win = browser.Document.Window.DomWindow;
+                win.GetType().InvokeMember("execScript", BindingFlags.InvokeMethod, null, win, new object[] { js, "JavaScript" });
+            }
+            catch { }
+        }
+
+        public string PageValue(string elementId)
+        {
+            try
+            {
+                if (browser.Document == null) return "";
+                HtmlElement el = browser.Document.GetElementById(elementId);
+                if (el == null) return "";
+                object dom = el.DomElement;
+                return Convert.ToString(dom.GetType().InvokeMember("value", BindingFlags.GetProperty, null, dom, null));
+            }
+            catch { return ""; }
+        }
+
+        private void InvokeScript(string name, params object[] args)
+        {
+            try { if (browser.Document != null) browser.Document.InvokeScript(name, args); }
+            catch { }
+        }
+
+        internal static string MacroPrefix = "ClauseBuddyCore.ClauseBuddy.";
+
+        // Макрос-процедура (Sub): пробуем варианты имени. Word, занятый другим макросом, отвечает так же,
+        // как на неизвестное имя ("не удалось запустить макрос") - тогда повтор по таймеру (до ~3 с).
+        // Ошибка внутри макроса не повторяется (он уже выполнялся).
+        private void RunLater(string name, params object[] args) { RunLaterTry(name, args, 0); }
+
+        private void RunLaterTry(string name, object[] args, int attempt)
+        {
+            if (Connect.WordApp == null || IsDisposed) return;
+            Exception last = null;
+            bool notFound = true;
+            foreach (string pre in new string[] { MacroPrefix, "ClauseBuddyCore.ClauseBuddy.", "ClauseBuddy.", "" })
+            {
+                try
+                {
+                    object[] all = new object[args.Length + 1];
+                    all[0] = pre + name;
+                    Array.Copy(args, 0, all, 1, args.Length);
+                    Com.CallArgs(Connect.WordApp, "Run", all);
+                    MacroPrefix = pre;
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    last = ex.InnerException ?? ex;
+                    string m = (last.Message ?? "").ToLowerInvariant();
+                    if (m.IndexOf("macro") < 0 && m.IndexOf("макрос") < 0) { notFound = false; break; }
+                }
+            }
+            if (notFound && attempt < 10)
+            {
+                Timer t = new Timer();
+                t.Interval = 300;
+                t.Tick += delegate { t.Stop(); t.Dispose(); RunLaterTry(name, args, attempt + 1); };
+                t.Start();
+                return;
+            }
+            if (last != null) MessageBox.Show("ClauseBuddy: ошибка макроса " + name + "\n" + last.Message, "ClauseBuddy");
+        }
+
+        private static object RunMacroQuiet(string macro)
+        {
+            if (Connect.WordApp == null) return null;
+            try { return Com.CallArgs(Connect.WordApp, "Run", new object[] { macro }); }
+            catch { return null; }
+        }
+
+        private static object RunMacro(string macro, params object[] args)
+        {
+            if (Connect.WordApp == null) return null;
+            try
+            {
+                object[] all = new object[args.Length + 1];
+                all[0] = macro;
+                Array.Copy(args, 0, all, 1, args.Length);
+                return Com.CallArgs(Connect.WordApp, "Run", all);
+            }
+            catch (Exception ex)
+            {
+                Exception inner = ex.InnerException ?? ex;
+                MessageBox.Show("ClauseBuddy: ошибка макроса " + macro + "\n" + inner.Message, "ClauseBuddy");
+                return null;
+            }
+        }
+    }
+
+    // ---------- Позднее связывание с COM-объектами Office ----------
+    internal static class Com
+    {
+        public static object Get(object o, string name)
+        {
+            return o.GetType().InvokeMember(name, BindingFlags.GetProperty, null, o, null);
+        }
+        public static void Set(object o, string name, object value)
+        {
+            o.GetType().InvokeMember(name, BindingFlags.SetProperty, null, o, new object[] { value });
+        }
+        public static object Call(object o, string name, params object[] args)
+        {
+            return o.GetType().InvokeMember(name, BindingFlags.InvokeMethod, null, o, args);
+        }
+        public static object CallArgs(object o, string name, object[] args)
+        {
+            return o.GetType().InvokeMember(name, BindingFlags.InvokeMethod, null, o, args);
+        }
+    }
+}

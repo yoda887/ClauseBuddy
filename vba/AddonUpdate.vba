@@ -15,7 +15,7 @@
 '   (apply.cmd ждёт выхода из Word; панель ставится с запросом прав администратора).
 Option Explicit
 
-Public Const ADDON_VERSION As String = "1.3.2"     ' версия этого шаблона (= manifest.txt выпуска)
+Public Const ADDON_VERSION As String = "1.3.3"     ' версия этого шаблона (= manifest.txt выпуска)
 Public Const GH_REPO As String = "yoda887/ClauseBuddy"
 
 Private Const CHECK_HOURS As Long = 6
@@ -40,7 +40,10 @@ Private Declare Function BCryptDestroyHash Lib "bcrypt.dll" (ByVal hHash As Long
 #End If
 
 Private lastCheck As Date
-Private avail As Object          ' Dictionary: version, pane, notes, files (Collection of Array(имя, вид, размер, sha, частей))
+Private haveAvail As Boolean     ' прочитан manifest.txt последней версии
+Private avVer As String, avPane As String, avNotes As String
+Private avFiles As Collection    ' Array(имя, вид, размер, sha256)
+Private lastStep As String       ' для сообщения об ошибке: на каком шаге
 Private busy As Boolean
 
 ' ==========================================
@@ -68,18 +71,18 @@ Private Function PaneVersion() As String
 End Function
 
 Private Function NeedTemplate() As Boolean
-    If avail Is Nothing Then Exit Function
-    NeedTemplate = (CompareVersions(avail("version"), ADDON_VERSION) > 0)
+    If Not haveAvail Then Exit Function
+    NeedTemplate = (CompareVersions(avVer, ADDON_VERSION) > 0)
 End Function
 
 ' Панель обновляется, только если она установлена и старше нужной
 Private Function NeedPane() As Boolean
     Dim cur As String
-    If avail Is Nothing Then Exit Function
-    If avail("pane") = "" Then Exit Function
+    If Not haveAvail Then Exit Function
+    If avPane = "" Then Exit Function
     cur = PaneVersion()
     If cur = "" Then Exit Function
-    NeedPane = (CompareVersions(cur, avail("pane")) < 0)
+    NeedPane = (CompareVersions(cur, avPane) < 0)
 End Function
 
 Private Function Snoozed(ByVal ver As String) As Boolean
@@ -96,8 +99,8 @@ Public Sub Snooze(ByVal ver As String)
 End Sub
 
 Private Function OfferKey() As String
-    If avail Is Nothing Then Exit Function
-    OfferKey = avail("version") & "/" & avail("pane")
+    If Not haveAvail Then Exit Function
+    OfferKey = avVer & "/" & avPane
 End Function
 
 ' ==========================================
@@ -137,22 +140,21 @@ End Sub
 ' Читает meta/addon. Возвращает текст для пользователя
 Public Function CheckNow(ByVal interactive As Boolean) As String
     Dim st As Long, data() As Byte, txt As String, lines() As String, i As Long, p() As String
-    Dim d As Object, files As Collection, k As String, v As String, eq As Long
+    Dim files As Collection, k As String, v As String, eq As Long
     lastCheck = Now
     If Not HttpGet(BaseUrl() & "manifest.txt", st, data) Then
         CheckNow = "Не удалось проверить обновления: нет связи с github.com"
         Exit Function
     End If
     If st = 404 Then
-        Set avail = Nothing
+        haveAvail = False
         CheckNow = "Опубликованных версий пока нет. Установлена версия " & ADDON_VERSION & "."
         Exit Function
     End If
     If st <> 200 Then CheckNow = "Не удалось проверить обновления (HTTP " & st & ").": Exit Function
     txt = Replace(CloudSync.Utf8Text(data), vbCr, "")
     If Left$(txt, 1) = ChrW(&HFEFF) Then txt = Mid$(txt, 2)
-    Set d = CreateObject("Scripting.Dictionary")
-    d("version") = "": d("pane") = "": d("notes") = ""
+    Dim nVer As String, nPane As String, nNotes As String
     Set files = New Collection
     lines = Split(txt, vbLf)
     For i = 0 To UBound(lines)
@@ -161,20 +163,22 @@ Public Function CheckNow(ByVal interactive As Boolean) As String
             k = LCase$(Trim$(Left$(lines(i), eq - 1)))
             v = Trim$(Mid$(lines(i), eq + 1))
             Select Case k
-                Case "version", "pane": d(k) = v
-                Case "notes": d("notes") = Replace(v, "\n", vbLf)
+                Case "version": nVer = v
+                Case "pane": nPane = v
+                Case "notes": nNotes = Replace(v, "\n", vbLf)
                 Case "file"
                     p = Split(v, "|")
                     If UBound(p) >= 3 Then files.Add Array(p(0), p(1), CLng(Val(p(2))), LCase$(p(3)))
             End Select
         End If
     Next i
-    Set d("files") = files
-    If d("version") = "" Then
+    If nVer = "" Then
         CheckNow = "manifest.txt последнего выпуска повреждён (нет версии)."
         Exit Function
     End If
-    Set avail = d
+    avVer = nVer: avPane = nPane: avNotes = nNotes
+    Set avFiles = files
+    haveAvail = True
     If NeedTemplate() Or NeedPane() Then
         CheckNow = OfferText()
     Else
@@ -207,30 +211,30 @@ End Function
 Private Function OfferText() As String
     Dim s As String
     If NeedTemplate() Then
-        s = "Доступна новая версия ClauseBuddy: " & avail("version") & " (у вас " & ADDON_VERSION & ")."
+        s = "Доступна новая версия ClauseBuddy: " & avVer & " (у вас " & ADDON_VERSION & ")."
     Else
-        s = "Нужно обновить панель ClauseBuddy: " & PaneVersion() & " -> " & avail("pane") & "."
+        s = "Нужно обновить панель ClauseBuddy: " & PaneVersion() & " -> " & avPane & "."
     End If
-    If NeedTemplate() And NeedPane() Then s = s & vbCrLf & "Панель тоже обновится: " & PaneVersion() & " -> " & avail("pane") & "."
-    If avail("notes") <> "" Then s = s & vbCrLf & vbCrLf & "Что нового:" & vbCrLf & avail("notes")
+    If NeedTemplate() And NeedPane() Then s = s & vbCrLf & "Панель тоже обновится: " & PaneVersion() & " -> " & avPane & "."
+    If avNotes <> "" Then s = s & vbCrLf & vbCrLf & "Что нового:" & vbCrLf & avNotes
     OfferText = s
 End Function
 
 ' Для полосы в библиотеке
 Public Function BannerJson(ByVal includeCurrent As Boolean) As String
     Dim s As String
-    If avail Is Nothing Or Not (NeedTemplate() Or NeedPane()) Then
+    If Not haveAvail Or Not (NeedTemplate() Or NeedPane()) Then
         BannerJson = "{""none"":true,""current"":" & CloudSync.JsonQuote(ADDON_VERSION) & "}"
         Exit Function
     End If
-    s = "{""version"":" & CloudSync.JsonQuote(avail("version")) & _
+    s = "{""version"":" & CloudSync.JsonQuote(avVer) & _
         ",""current"":" & CloudSync.JsonQuote(ADDON_VERSION) & _
         ",""template"":" & IIf(NeedTemplate(), "true", "false") & _
         ",""pane"":" & IIf(NeedPane(), "true", "false") & _
         ",""paneFrom"":" & CloudSync.JsonQuote(PaneVersion()) & _
-        ",""paneTo"":" & CloudSync.JsonQuote(avail("pane")) & _
+        ",""paneTo"":" & CloudSync.JsonQuote(avPane) & _
         ",""key"":" & CloudSync.JsonQuote(OfferKey()) & _
-        ",""notes"":" & CloudSync.JsonQuote(avail("notes")) & "}"
+        ",""notes"":" & CloudSync.JsonQuote(avNotes) & "}"
     BannerJson = s
 End Function
 
@@ -267,13 +271,15 @@ Public Function ApplyUpdate() As String
     If busy Then ApplyUpdate = "Обновление уже выполняется.": Exit Function
     busy = True
     On Error GoTo Failed
+    lastStep = "проверка версии"
     Set fso = CreateObject("Scripting.FileSystemObject")
     msg = CheckNow(False)
-    If avail Is Nothing Then ApplyUpdate = msg: GoTo Finish
+    If Not haveAvail Then ApplyUpdate = msg: GoTo Finish
     wantT = NeedTemplate()
     wantP = NeedPane()
     If Not wantT And Not wantP Then ApplyUpdate = msg: GoTo Finish
 
+    lastStep = "папка обновления"
     upd = UpdateDir()
     stage = upd & "\stage"
     paneDir = upd & "\pane"
@@ -286,10 +292,11 @@ Public Function ApplyUpdate() As String
 
     ' 1. Скачать и проверить всё нужное (пока ничего не заменяем)
     Set staged = New Collection
-    Application.StatusBar = "ClauseBuddy: загрузка обновления " & avail("version") & "…"
-    Set fileList = avail("files")
+    Application.StatusBar = "ClauseBuddy: загрузка обновления " & avVer & "…"
+    Set fileList = avFiles
     For Each f In fileList
         If ((f(1) = "page" Or f(1) = "template") And wantT) Or (f(1) = "pane" And wantP) Then
+            lastStep = "загрузка " & f(0)
             Application.StatusBar = "ClauseBuddy: загрузка " & f(0) & "…"
             e = Download(f, data)
             If e <> "" Then ApplyUpdate = "Обновление не установлено: " & e: GoTo Finish
@@ -307,6 +314,7 @@ Public Function ApplyUpdate() As String
     If wantP And Not fso.FileExists(paneDir & "\install_admin.cmd") Then wantP = False
 
     ' 2. Страницы - сразу в папку ClauseBuddy
+    lastStep = "замена страниц"
     For Each item In staged
         If item(1) = "page" Then
             dest = Utils.TemplatePath(item(0))
@@ -324,23 +332,26 @@ Public Function ApplyUpdate() As String
     Utils.ResetPageCache
 
     ' 3. Шаблон и панель - после закрытия Word
+    lastStep = "подготовка шаблона"
     If wantT Then
         fso.CopyFile stage & "\ClauseBuddy_Core.dotm", upd & "\ClauseBuddy_Core.dotm", True
-        CloudSync.WriteTextUtf8 upd & "\pending.txt", avail("version") & vbCrLf & MacroContainer.FullName
+        CloudSync.WriteTextUtf8 upd & "\pending.txt", avVer & vbCrLf & ThisDocument.FullName
     End If
+    lastStep = "скрипт установки"
     WriteApplyScript upd, wantT, wantP
+    lastStep = "запуск скрипта"
     Shell "cmd.exe /c """ & upd & "\apply.cmd""", vbHide
 
-    msg = "Обновление " & avail("version") & " загружено и проверено."
+    msg = "Обновление " & avVer & " загружено и проверено."
     If pagesOk > 0 Then msg = msg & vbCrLf & "Страницы ClauseBuddy обновлены (" & pagesOk & ")."
     If pagesErr <> "" Then msg = msg & vbCrLf & "Не удалось заменить страницы (нет прав на папку " & Utils.DataFolder() & "?):" & pagesErr
-    If wantT Then msg = msg & vbCrLf & vbCrLf & "Закройте Word: шаблон обновится автоматически, при следующем запуске будет версия " & avail("version") & "."
-    If wantP Then msg = msg & vbCrLf & "После закрытия Word Windows попросит права администратора, чтобы обновить панель до " & avail("pane") & "."
+    If wantT Then msg = msg & vbCrLf & vbCrLf & "Закройте Word: шаблон обновится автоматически, при следующем запуске будет версия " & avVer & "."
+    If wantP Then msg = msg & vbCrLf & "После закрытия Word Windows попросит права администратора, чтобы обновить панель до " & avPane & "."
     ApplyUpdate = msg
     Snooze OfferKey()                 ' не напоминать до перезапуска
     GoTo Finish
 Failed:
-    ApplyUpdate = "Ошибка обновления: " & Err.Description
+    ApplyUpdate = "Ошибка обновления (" & lastStep & ", код " & Err.Number & "): " & Err.Description
 Finish:
     Application.StatusBar = ""
     busy = False
@@ -349,7 +360,7 @@ End Function
 ' f = Array(имя, вид, размер, sha256). "" - успешно
 Private Function Download(ByVal f As Variant, ByRef data() As Byte) As String
     Dim st As Long
-    If Not HttpGet(BaseUrl() & "v" & avail("version") & "/" & f(0), st, data) Then
+    If Not HttpGet(BaseUrl() & "v" & avVer & "/" & f(0), st, data) Then
         Download = f(0) & ": нет связи с github.com": Exit Function
     End If
     If st <> 200 Then Download = f(0) & ": HTTP " & st: Exit Function
@@ -361,7 +372,7 @@ End Function
 Private Sub WriteApplyScript(ByVal upd As String, ByVal wantT As Boolean, ByVal wantP As Boolean)
     Dim s As String, src As String, dst As String
     src = upd & "\ClauseBuddy_Core.dotm"
-    dst = MacroContainer.FullName
+    dst = ThisDocument.FullName
     s = "@echo off" & vbCrLf & "chcp 65001 >nul" & vbCrLf & _
         "set ""LOG=" & upd & "\apply.log""" & vbCrLf & _
         "echo %date% %time% ждём закрытия Word >> ""%LOG%""" & vbCrLf & _
@@ -408,7 +419,7 @@ Private Sub ResumePending()
     Shell "cmd.exe /c """ & upd & "\apply.cmd""", vbHide
     MsgBox "Обновление ClauseBuddy " & ver & " загружено, но шаблон ещё не заменён." & vbCrLf & _
            "Закройте Word полностью - оно установится автоматически." & vbCrLf & vbCrLf & _
-           "Если сообщение повторяется, шаблон лежит в папке без права записи:" & vbCrLf & MacroContainer.FullName & vbCrLf & _
+           "Если сообщение повторяется, шаблон лежит в папке без права записи:" & vbCrLf & ThisDocument.FullName & vbCrLf & _
            "Замените его вручную файлом " & upd & "\ClauseBuddy_Core.dotm (журнал: apply.log).", vbExclamation, "ClauseBuddy"
 End Sub
 
