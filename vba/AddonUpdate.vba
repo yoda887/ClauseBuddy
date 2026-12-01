@@ -15,7 +15,7 @@
 '   (apply.cmd ждёт выхода из Word; панель ставится с запросом прав администратора).
 Option Explicit
 
-Public Const ADDON_VERSION As String = "1.3.3"     ' версия этого шаблона (= manifest.txt выпуска)
+Public Const ADDON_VERSION As String = "1.3.4"     ' версия этого шаблона (= manifest.txt выпуска)
 Public Const GH_REPO As String = "yoda887/ClauseBuddy"
 
 Private Const CHECK_HOURS As Long = 6
@@ -245,7 +245,7 @@ Public Sub SendStatus(ByVal sender As Object)
         CheckNow False
     End If
     If (NeedTemplate() Or NeedPane()) And Not Snoozed(OfferKey()) Then
-        sender.Exec "showUpdate('" & Utils.EscapeJsString(BannerJson(False)) & "');"
+        Utils.FrmExec sender, "showUpdate('" & Utils.EscapeJsString(BannerJson(False)) & "');"
     End If
 End Sub
 

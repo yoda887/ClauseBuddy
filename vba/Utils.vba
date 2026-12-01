@@ -251,6 +251,43 @@ Public Sub NotifyCloudStatus()
     LibraryScript "setCloudStatus('" & EscapeJsString(CloudSync.StatusJson()) & "');"
 End Sub
 
+' Скрипт на странице отправителя: окно поиска/просмотра (свой WebBrowser) или панель справа.
+' Панель: через документ страницы (PageDocument -> parentWindow.execScript). Exec самой панели
+' (1.1-1.3) не срабатывает для страниц с пометкой зоны "Интернет" - Windows Forms запрещает доступ к окну.
+Public Sub FrmExec(ByVal target As Object, ByVal js As String)
+    If target Is Nothing Then Exit Sub
+    On Error Resume Next
+    If TypeName(target) Like "ContractForm_*" Then
+        target.Exec js
+    Else
+        PaneRun target, js
+    End If
+    Err.Clear
+End Sub
+
+' Выполнить скрипт в видимых панелях библиотеки (поиск / просмотр папок)
+Private Sub PaneRun(ByVal api As Object, ByVal js As String)
+    Dim kinds As Variant, k As Variant, doc As Object, done As Boolean
+    On Error Resume Next
+    If Val(api.Version()) >= 1.2 Then
+        kinds = Array("search", "browse")
+        For Each k In kinds
+            If api.PageVisible(CStr(k)) Then
+                Set doc = Nothing
+                Set doc = api.PageDocument(CStr(k))
+                If Not doc Is Nothing Then
+                    Err.Clear
+                    doc.parentWindow.execScript js, "JavaScript"
+                    If Err.Number = 0 Then done = True
+                End If
+            End If
+        Next k
+    End If
+    Err.Clear
+    If Not done Then api.Exec js
+    Err.Clear
+End Sub
+
 ' Скрипт во все открытые библиотеки: панель справа и окна поиска/просмотра
 Public Sub LibraryScript(ByVal js As String)
     Dim frm As Object
@@ -258,13 +295,13 @@ Public Sub LibraryScript(ByVal js As String)
     ' панель справа (версия 1.1+)
     Set frm = PaneApi()
     If Not frm Is Nothing Then
-        If Val(frm.Version()) >= 1.1 Then frm.Exec js
+        If Val(frm.Version()) >= 1.1 Then PaneRun frm, js
     End If
     Set frm = Nothing
     For Each frm In VBA.UserForms
         Select Case TypeName(frm)
             Case "ContractForm_BrowseFolder", "ContractForm_SearchByKeyword"
-                frm.Exec js
+                FrmExec frm, js
         End Select
     Next frm
     Err.Clear
@@ -773,46 +810,46 @@ Public Sub HandleLibraryCommand(ByVal command As String, ByVal argument As Strin
             If Not sender Is Nothing Then RunTool "check", sender
         ' ---- облачная база ----
         Case "cloudstatus"
-            If Not sender Is Nothing Then sender.Exec "setCloudStatus('" & EscapeJsString(CloudSync.StatusJson()) & "');"
+            If Not sender Is Nothing Then FrmExec sender, "setCloudStatus('" & EscapeJsString(CloudSync.StatusJson()) & "');"
         Case "cloudsettings"
-            If Not sender Is Nothing Then sender.Exec "showCloudSettings('" & EscapeJsString(CloudSync.SettingsJson()) & "');"
+            If Not sender Is Nothing Then FrmExec sender, "showCloudSettings('" & EscapeJsString(CloudSync.SettingsJson()) & "');"
         Case "cloudsave"
             If Not sender Is Nothing Then
                 res = CloudSync.SaveSettings(sender.PageValue("vbaData"))
-                sender.Exec "cloudResult('" & EscapeJsString(res) & "','" & EscapeJsString(CloudSync.SettingsJson()) & "');"
+                FrmExec sender, "cloudResult('" & EscapeJsString(res) & "','" & EscapeJsString(CloudSync.SettingsJson()) & "');"
             End If
         Case "cloudsync"
             CloudSync.SyncNow True
-            If Not sender Is Nothing Then sender.Exec "cloudResult('" & EscapeJsString(CloudSync.StatusText()) & "','" & EscapeJsString(CloudSync.SettingsJson()) & "');"
+            If Not sender Is Nothing Then FrmExec sender, "cloudResult('" & EscapeJsString(CloudSync.StatusText()) & "','" & EscapeJsString(CloudSync.SettingsJson()) & "');"
         Case "cloudmigrate"
             If MsgBox("Загрузить папки и пункты из clauses.xml в общей папке в облачную базу?", vbYesNo + vbQuestion, "ClauseBuddy") = vbYes Then
                 res = CloudSync.MigrateFromFile()
-                If Not sender Is Nothing Then sender.Exec "cloudResult('" & EscapeJsString(res) & "','" & EscapeJsString(CloudSync.SettingsJson()) & "');"
+                If Not sender Is Nothing Then FrmExec sender, "cloudResult('" & EscapeJsString(res) & "','" & EscapeJsString(CloudSync.SettingsJson()) & "');"
             End If
         ' ---- обновления ClauseBuddy ----
         Case "updatestatus"
             If Not sender Is Nothing Then AddonUpdate.SendStatus sender
         Case "updatecheck"
             res = AddonUpdate.CheckNow(True)
-            If Not sender Is Nothing Then sender.Exec "updateResult('" & EscapeJsString(res) & "','" & EscapeJsString(AddonUpdate.BannerJson(True)) & "');"
+            If Not sender Is Nothing Then FrmExec sender, "updateResult('" & EscapeJsString(res) & "','" & EscapeJsString(AddonUpdate.BannerJson(True)) & "');"
         Case "updateinstall"
-            If Not sender Is Nothing Then sender.Exec "updateBusy('Загрузка обновления…');"
+            If Not sender Is Nothing Then FrmExec sender, "updateBusy('Загрузка обновления…');"
             res = AddonUpdate.ApplyUpdate()
-            If Not sender Is Nothing Then sender.Exec "updateResult('" & EscapeJsString(res) & "','{""none"":true}');"
+            If Not sender Is Nothing Then FrmExec sender, "updateResult('" & EscapeJsString(res) & "','{""none"":true}');"
         Case "updatelater"
             AddonUpdate.Snooze argument
         Case "conflicts"
-            If Not sender Is Nothing Then sender.Exec "showConflicts('" & EscapeJsString(CloudSync.ConflictsJson()) & "');"
+            If Not sender Is Nothing Then FrmExec sender, "showConflicts('" & EscapeJsString(CloudSync.ConflictsJson()) & "');"
         Case "conflictresolve"
             ' аргумент: kind|id|mine/theirs/copy
             parts = Split(argument, "|")
             If UBound(parts) >= 2 Then CloudSync.ResolveConflict parts(0), parts(1), parts(2)
-            If Not sender Is Nothing Then sender.Exec "showConflicts('" & EscapeJsString(CloudSync.ConflictsJson()) & "');"
+            If Not sender Is Nothing Then FrmExec sender, "showConflicts('" & EscapeJsString(CloudSync.ConflictsJson()) & "');"
         Case "trash"
-            If Not sender Is Nothing Then sender.Exec "showTrash('" & EscapeJsString(CloudSync.TrashJson()) & "');"
+            If Not sender Is Nothing Then FrmExec sender, "showTrash('" & EscapeJsString(CloudSync.TrashJson()) & "');"
         Case "trashrestore"
             CloudSync.RestoreFromTrash argument
-            If Not sender Is Nothing Then sender.Exec "showTrash('" & EscapeJsString(CloudSync.TrashJson()) & "');"
+            If Not sender Is Nothing Then FrmExec sender, "showTrash('" & EscapeJsString(CloudSync.TrashJson()) & "');"
         Case "bulkmove", "bulkdelete", "bulkattr"
             If Not sender Is Nothing Then BulkCommand command, argument, sender.PageValue("vbaData")
         Case "compareclause"
@@ -1167,11 +1204,11 @@ Public Sub RunTool(ByVal tool As String, ByVal frm As Object)
         Case "similar"
             ToolSimilar frm
         Case "fields"
-            frm.Exec "setDocFields('" & EscapeJsString(ScanDocFields()) & "');"
+            FrmExec frm, "setDocFields('" & EscapeJsString(ScanDocFields()) & "');"
         Case "check"
-            frm.Exec "setCheckResult('" & EscapeJsString(ScanContract()) & "');"
+            FrmExec frm, "setCheckResult('" & EscapeJsString(ScanContract()) & "');"
         Case "cloud"
-            frm.Exec "showCloudSettings('" & EscapeJsString(CloudSync.SettingsJson()) & "');"
+            FrmExec frm, "showCloudSettings('" & EscapeJsString(CloudSync.SettingsJson()) & "');"
     End Select
     Exit Sub
 Fail:
@@ -1192,10 +1229,10 @@ Private Sub ToolSimilar(ByVal frm As Object)
     t = CleanDocText(t)
     If Len(t) > 20000 Then t = Left$(t, 20000)
     If Len(t) < 15 Then
-        frm.Exec "showToast('Выделите в договоре текст (абзац или несколько) и запустите поиск похожих ещё раз.', 6000);"
+        FrmExec frm, "showToast('Выделите в договоре текст (абзац или несколько) и запустите поиск похожих ещё раз.', 6000);"
         Exit Sub
     End If
-    frm.Exec "showSimilar('" & EscapeJsString(t) & "');"
+    FrmExec frm, "showSimilar('" & EscapeJsString(t) & "');"
 End Sub
 
 ' Сравнение пункта с текстом, выделенным в договоре: текст выделения передаётся на страницу,
@@ -1211,10 +1248,10 @@ Private Sub CompareWithSelection(ByVal clauseId As String, ByVal frm As Object)
     t = CleanDocText(t)
     If Len(t) > 30000 Then t = Left$(t, 30000)
     If Len(t) < 2 Then
-        frm.Exec "compareResult('" & EscapeJsString(clauseId) & "', null);"
+        FrmExec frm, "compareResult('" & EscapeJsString(clauseId) & "', null);"
         Exit Sub
     End If
-    frm.Exec "compareResult('" & EscapeJsString(clauseId) & "', '" & EscapeJsString(t) & "');"
+    FrmExec frm, "compareResult('" & EscapeJsString(clauseId) & "', '" & EscapeJsString(t) & "');"
 End Sub
 
 ' Текст из документа: служебные символы Word - пробелы, лишние пробелы убраны
@@ -1663,7 +1700,7 @@ Private Sub CheckUpdate(ByVal seq As String, ByVal sender As Object)
     r.Select
     On Error Resume Next
     ActiveWindow.ScrollIntoView Selection.Range, True
-    If Not sender Is Nothing Then sender.Exec "showToast('Пункт выделен в договоре. Нажмите «Вставить» в окне вставки - выделенный текст будет заменён редакцией из базы.', 8000);"
+    If Not sender Is Nothing Then FrmExec sender, "showToast('Пункт выделен в договоре. Нажмите «Вставить» в окне вставки - выделенный текст будет заменён редакцией из базы.', 8000);"
     Err.Clear
     On Error GoTo 0
     InsertClauseIntoWord f(0)
