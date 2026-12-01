@@ -277,7 +277,7 @@ var ICON_CMP = '<svg viewBox="0 0 20 20" fill="none" stroke-width="1.5" stroke-l
 var ICON_ADD = '<svg viewBox="0 0 20 20"><circle class="ab-c" cx="10" cy="10" r="8.6" fill="none" stroke-width="1.6"/><path class="ab-c" d="M10 6v8M6 10h8" fill="none" stroke-width="1.6" stroke-linecap="round"/></svg>';
 function $(id) { return document.getElementById(id); }
 function callVBA(command, arg) {
-    try { setTimeout(function () { window.location.href = 'vba:' + command + ':' + arg; }, 1); } catch (e) {}
+    try { setTimeout(function () { if (!cbSend(command, arg)) window.location.href = 'vba:' + command + ':' + arg; }, 1); } catch (e) {}
 }
 
 // ======================= Вызывается из VBA =======================

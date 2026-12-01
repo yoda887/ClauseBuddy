@@ -1041,7 +1041,9 @@
 
         function sendVbaCommand(cmd) {
             // панель справа ждёт формат vba:команда:аргумент - двоеточие обязательно
-            window.location.href = 'vba:' + cmd + (String(cmd).indexOf(':') < 0 ? ':' : '');
+            var c = String(cmd), k = c.indexOf(':');
+            if (cbSend(k < 0 ? c : c.substring(0, k), k < 0 ? '' : c.substring(k + 1))) return;
+            window.location.href = 'vba:' + c + (k < 0 ? ':' : '');
         }
 
         function clearField(id) {
@@ -1806,7 +1808,7 @@
             for (var i = 0; i < attrDefs.length; i++) if (attrDefs[i].name.toLowerCase() === name.toLowerCase()) { addAttr(attrDefs[i].name); toggleClass(document.getElementById('newAttrForm'), 'open', false); return; }
             pendingNewAttr = name;
             document.getElementById('newAttrName').value = name;
-            window.location.href = 'vba:adddef:';
+            if (!cbSend('adddef', '')) window.location.href = 'vba:adddef:';
         }
         // VBA: определение создано - обновить список и сразу добавить атрибут к пункту
         function attrDefCreated(json) {

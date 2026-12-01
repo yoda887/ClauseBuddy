@@ -16,7 +16,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("ClauseBuddy Pane")]
 [assembly: AssemblyDescription("ClauseBuddy task pane for Microsoft Word")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
 [assembly: ComVisible(false)]
 
 namespace ClauseBuddyPane
@@ -104,7 +104,7 @@ namespace ClauseBuddyPane
 
         // ----- Для VBA -----
         public bool IsReady() { return ctpFactory != null && WordApp != null; }
-        public string Version() { return "1.2"; }
+        public string Version() { return "1.3"; }
 
         // Панель, из которой пришла последняя команда страницы
         internal static PaneControl LastActive;
@@ -320,6 +320,9 @@ namespace ClauseBuddyPane
             browser.AllowWebBrowserDrop = false;
             browser.WebBrowserShortcutsEnabled = true;
             browser.Navigating += OnNavigating;
+            // v1.3: команды страницы через window.external.CbCommand - работает и для страниц
+            // с пометкой зоны "Интернет" (saved from url), где переход на vba: не доходит до Navigating
+            browser.ObjectForScripting = this;
             browser.DocumentCompleted += OnDocumentCompleted;
             Controls.Add(browser);
         }
@@ -434,9 +437,21 @@ namespace ClauseBuddyPane
             string rest = Uri.UnescapeDataString(url.Substring(4));
             int p = rest.IndexOf(':');
             if (p < 0) return;
-            string cmd = rest.Substring(0, p).ToLowerInvariant();
-            string arg = rest.Substring(p + 1).Trim();
-            // после завершения события навигации - чтобы окна VBA не открывались внутри него
+            HandleCommand(rest.Substring(0, p), rest.Substring(p + 1));
+        }
+
+        // Вызов со страницы: window.external.CbCommand(команда, аргумент)
+        public void CbCommand(string cmd, string arg)
+        {
+            if (string.IsNullOrEmpty(cmd)) return;
+            HandleCommand(cmd, arg ?? "");
+        }
+
+        private void HandleCommand(string cmdRaw, string argRaw)
+        {
+            string cmd = cmdRaw.ToLowerInvariant();
+            string arg = (argRaw ?? "").Trim();
+            // после завершения события страницы - чтобы окна VBA не открывались внутри него
             Connect.LastActive = this;
             if (IsPage)
             {

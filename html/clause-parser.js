@@ -307,6 +307,15 @@ if (!String.prototype.trim) {
     String.prototype.trim = function () { return this.replace(/^[\s﻿\xA0]+|[\s﻿\xA0]+$/g, ''); };
 }
 
+// Команда странице -> ClauseBuddy. Панель справа (1.3+) принимает её через window.external.CbCommand:
+// так она доходит и со страниц с пометкой зоны "Интернет". false - канала нет (окно VBA), нужен переход vba:
+function cbSend(cmd, arg) {
+    try {
+        if (window.external) { window.external.CbCommand(String(cmd), arg === undefined || arg === null ? '' : String(arg)); return true; }
+    } catch (e) {}
+    return false;
+}
+
 function hasClass(el, cls) {
     if (!el || typeof el.className !== 'string') return false;
     return (' ' + el.className + ' ').indexOf(' ' + cls + ' ') !== -1;

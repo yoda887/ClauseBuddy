@@ -197,7 +197,7 @@ function setPaneMode() {
     if (paneMode) return;
     paneMode = true;
     addClass(document.body, 'pane');
-    addEvent($('paneBack'), 'click', function (e) { stopEv(e); try { window.location.href = 'vba:closepane:'; } catch (e2) {} });
+    addEvent($('paneBack'), 'click', function (e) { stopEv(e); try { if (!cbSend('closepane', '')) window.location.href = 'vba:closepane:'; } catch (e2) {} });
     paneLayout();
     addEvent(window, 'resize', paneLayout);
 }
@@ -344,7 +344,7 @@ var hostKey = '';
 // Вернулись в окно - курсор в документе мог переместиться: просим VBA прислать место вставки заново
 addEvent(window, 'focus', function () {
     if (!clauseNode) return;
-    try { window.location.href = 'vba:hostinfo:'; } catch (e) {}
+    try { if (!cbSend('hostinfo', '')) window.location.href = 'vba:hostinfo:'; } catch (e) {}
 });
 function effectiveLevel() { return settings.level || (host.found ? Math.min(host.level, 9) : 1); }
 
@@ -1003,7 +1003,7 @@ function handleInsertClick() {
         $('vbaPayload').value = result.xml;
         $('vbaMeta').value = result.meta;
         $('vbaValues').value = collectValues();
-        window.location.href = 'vba:notifyinsert:';
+        if (!cbSend('notifyinsert', '')) window.location.href = 'vba:notifyinsert:';
     } catch (e) {
         alert('Ошибка при подготовке текста для вставки: ' + e.message);
     }
