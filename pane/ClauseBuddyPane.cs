@@ -111,8 +111,19 @@ namespace ClauseBuddyPane
         // Панель, из которой пришла последняя команда страницы
         internal static PaneControl LastActive;
 
+        // v1.4: панель, из которой пришла команда, - если она видна; иначе видимая панель активного окна
+        // (раньше ответ мог уйти в скрытую панель поиска, и полоса обновления "зависала")
         private PaneControl Target()
         {
+            PaneEntry last = null;
+            foreach (PaneEntry e in panes) if (e.Control == LastActive) { last = e; break; }
+            if (last != null && !last.Control.IsDisposed && IsVisible(last)) return last.Control;
+            string wkey = "";
+            try { wkey = WindowKey(Com.Get(WordApp, "ActiveWindow")); } catch { }
+            foreach (PaneEntry e in panes)
+                if (e.Window == wkey && e.Control != null && !e.Control.IsDisposed && IsVisible(e)) return e.Control;
+            foreach (PaneEntry e in panes)
+                if (e.Control != null && !e.Control.IsDisposed && IsVisible(e)) return e.Control;
             if (LastActive != null && !LastActive.IsDisposed) return LastActive;
             foreach (PaneEntry e in panes) if (e.Control != null && !e.Control.IsDisposed) return e.Control;
             return null;
