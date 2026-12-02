@@ -16,6 +16,16 @@ Private inPane As Boolean            ' страница показана в па
 ' 1. ИНИЦИАЛИЗАЦИЯ
 ' ==========================================
 ' Открыть в панели справа вместо окна (вызывается до InitializeForm)
+' Встроенный браузер формы - по имени, без раннего связывания: на компьютере, где элемент
+' WebBrowser (Shell.Explorer) не загружается, ссылка Me.WebBrowser1 давала ошибку компиляции
+' всего модуля ("Method or data member not found") и ломала и панель справа
+Private Function Wb() As Object
+    On Error Resume Next
+    Set Wb = Me.Controls("WebBrowser1").Object
+    If Wb Is Nothing Then Set Wb = Me.Controls("WebBrowser1")
+    Err.Clear
+End Function
+
 Public Sub UsePane()
     inPane = True
 End Sub
@@ -26,7 +36,7 @@ Private Function PageDoc() As Object
     If inPane Then
         Set PageDoc = Utils.PaneApi().PageDocument("edit")
     Else
-        Set PageDoc = WebBrowser1.Document
+        Set PageDoc = Wb().Document
     End If
     Err.Clear
 End Function
@@ -45,7 +55,7 @@ Public Sub InitializeForm(ByVal id As String)
     Utils.StartBackgroundTick          ' черновики несохранённых правок
     clauseId = id
     On Error Resume Next
-    WebBrowser1.Navigate Utils.PageUrl(Utils.TEMPLATE_EDIT)
+    Wb().Navigate Utils.PageUrl(Utils.TEMPLATE_EDIT)
     If Err.Number <> 0 Then
         MsgBox "Не удалось загрузить шаблон редактора: " & Utils.TemplatePath(Utils.TEMPLATE_EDIT), vbCritical, "ClauseBuddy"
     End If
@@ -73,7 +83,7 @@ End Sub
 ' 2. ЗАПОЛНЕНИЕ ФОРМЫ ПОСЛЕ ЗАГРУЗКИ ШАБЛОНА
 ' ==========================================
 Private Sub WebBrowser1_DocumentComplete(ByVal pDisp As Object, URL As Variant)
-    If Not pDisp Is WebBrowser1.Application Then Exit Sub
+    If Not pDisp Is Wb().Application Then Exit Sub
     OnPageReady
 End Sub
 

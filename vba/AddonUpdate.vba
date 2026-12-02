@@ -15,7 +15,7 @@
 '   (apply.cmd ждёт выхода из Word; новая панель - в папку данных install\Pane_<версия> с pane_user.reg).
 Option Explicit
 
-Public Const ADDON_VERSION As String = "1.3.11"     ' версия этого шаблона (= manifest.txt выпуска)
+Public Const ADDON_VERSION As String = "1.3.12"     ' версия этого шаблона (= manifest.txt выпуска)
 Public Const GH_REPO As String = "yoda887/ClauseBuddy"
 
 Private Const CHECK_HOURS As Long = 6

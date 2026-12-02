@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<!-- saved from url=(0014)about:internet -->
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<title>ClauseBuddy - вставка пункта</title>
+<style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 14px; color: #333; background: #fff; }
+    button, input { font-family: inherit; font-size: 14px; }
+
+    /* ---------- Верхняя панель ---------- */
+    .toolbar {
+        position: absolute; top: 0; left: 0; right: 0; height: 48px;
+        padding: 9px 10px; background: #ebe8fb; border-bottom: 1px solid #ddd8f7; white-space: nowrap; overflow: hidden;
+    }
+    .toolbar > * { display: inline-block; vertical-align: middle; }
+    .btn-insert {
+        height: 30px; padding: 0 22px; border: none; border-radius: 8px; cursor: pointer;
+        background: #16a34a; color: #fff; font-weight: bold; font-size: 14px;
+        margin-right: 36px;
+    }
+    .btn-insert:hover { background: #15803d; }
+    .btn-insert[disabled] { background: #9ca3af; cursor: not-allowed; }
+
+    .group { margin-right: 10px; }
+    .ibtn {
+        height: 30px; min-width: 30px; padding: 0 7px; border: 1px solid transparent; border-radius: 8px;
+        background: transparent; color: #5b3fd1; cursor: pointer; font-size: 14px; vertical-align: middle;
+    }
+    .ibtn:hover { background: rgba(91,63,209,0.10); }
+    .ibtn.active { background: #fff; border-color: #c9c0f3; color: #4a3bb5; font-weight: bold; box-shadow: 0 1px 2px rgba(80,60,180,0.12); }
+    .ibtn[disabled] { color: #c4bde8; cursor: default; background: transparent; border-color: transparent; box-shadow: none; font-weight: normal; }
+    .ibtn svg { vertical-align: middle; }
+    .sepv { display: inline-block; width: 1px; height: 22px; background: #d4cdf5; margin: 0 6px; vertical-align: middle; }
+
+    /* ---------- Режим панели справа (узкая колонка) ---------- */
+    .btn-back { display: none; height: 30px; padding: 0 10px; margin-right: 8px; border: 1px solid #c9c0f3; border-radius: 8px;
+                background: #fff; color: #4a3bb5; cursor: pointer; font-size: 13px; }
+    .btn-back:hover { background: #f3f0ff; }
+    body.pane .btn-back { display: inline-block; }
+    body.pane .toolbar { height: auto; min-height: 48px; white-space: normal; }
+    body.pane.narrow .toolbar { padding: 6px 8px 2px 8px; }
+    body.pane .toolbar > * { margin-bottom: 4px; }
+    body.pane .btn-insert { margin-right: 14px; }
+    body.pane.narrow .btn-insert { margin-right: 10px; padding: 0 16px; }
+    body.pane.narrow .sepv { display: none; }
+    body.pane .group { margin-right: 6px; }
+    body.pane .lvl-btn { min-width: 0; }
+    body.pane.narrow .side { right: 0; width: auto; bottom: auto; height: 38%; border-right: none; border-bottom: 1px solid #e4e0f8; }
+    body.pane.narrow .preview-col { left: 0; top: 38%; }
+    body.pane.narrow #previewArea { padding: 12px 14px; font-size: 14px; }
+
+    /* ---------- Основная область ---------- */
+    .main { position: absolute; top: 48px; bottom: 0; left: 0; right: 0; }
+    .side { position: absolute; top: 0; bottom: 0; left: 0; width: 300px; overflow: hidden; background: #f7f6fd; border-right: 1px solid #e4e0f8; }
+    .preview-col { position: absolute; top: 0; bottom: 0; left: 300px; right: 0; overflow: hidden; }
+    .side > .cview { padding-right: 10px; }
+    .preview-col > .cview { padding-right: 12px; }
+    #previewArea { padding: 18px 22px; line-height: 1.55; font-size: 15px; }
+
+    /* Левая панель */
+    .side-head { padding: 12px 14px 4px 14px; color: #5b3fd1; font-weight: 600; font-size: 15px; word-wrap: break-word; }
+    .side-desc { padding: 2px 14px 4px 14px; color: #666; font-size: 13px; line-height: 1.4; white-space: pre-wrap; }
+    .side-desc.comment { color: #8a6d1f; }
+    .chips { padding: 8px 14px 2px 14px; }
+    .chip { display: inline-block; border: 1px solid #bcd3ea; border-radius: 10px; padding: 2px 8px; margin: 0 5px 5px 0; color: #444; font-size: 13px; background: #fff; }
+    .stars { color: #f59e0b; letter-spacing: 1px; margin-left: 4px; }
+    .yes { margin-left: 4px; }
+    .lvl-btn { padding: 0 8px 0 10px; color: #4a3bb5; min-width: 160px; text-align: left; }
+    .lvl-btn .chev { float: right; margin-top: 4px; }
+    .lvl-btn b { font-weight: bold; }
+    .lvl-btn .chev { display: inline-block; margin-left: 6px; vertical-align: middle; }
+    .lvl-btn.open { background: #fff; border-color: #c9c0f3; }
+    .lvl-menu { display: none; position: absolute; z-index: 60; top: 44px; min-width: 250px; padding: 5px; background: #fff;
+                border: 1px solid #ddd8f7; border-radius: 10px; box-shadow: 0 6px 18px rgba(60,40,140,0.16); }
+    .lvl-menu.open { display: block; }
+    .lvl-item { padding: 6px 10px; border-radius: 7px; cursor: pointer; white-space: nowrap; color: #333; }
+    .lvl-item:hover, .lvl-item.kb { background: #f1eefd; }
+    .lvl-item.active { color: #4a3bb5; font-weight: bold; }
+    .lvl-item .sub { float: right; margin-left: 18px; color: #888; font-weight: normal; }
+    .lvl-item.active .sub { color: #7a6bd6; }
+    .lvl-sep { height: 1px; background: #eeebfb; margin: 4px 6px; }
+    .lvl-warn { display: none; margin: 12px 22px 0 22px; padding: 7px 11px; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; color: #78350f; font-size: 12.5px; line-height: 1.45; }
+    .lvl-warn.show { display: block; }
+    .side-title { padding: 12px 14px 6px 14px; color: #777; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .no-fields-msg { padding: 2px 14px 12px 14px; color: #999; font-size: 13px; }
+
+    .fcard { margin: 0 10px 8px 10px; background: #fff; border: 1px solid #e0dcf6; border-radius: 10px; padding: 8px 10px; position: relative; }
+    .fcard.active { border-color: #5b3fd1; box-shadow: 0 0 0 1px #5b3fd1; }
+    .fcard.filled { border-left: 3px solid #16a34a; }
+    .flabel { color: #555; font-size: 13px; margin-bottom: 5px; padding-right: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fcount { color: #aaa; margin-left: 3px; }
+    .saved-mark { color: #16a34a; font-size: 11px; margin-left: 4px; }
+    .ftrash { position: absolute; right: 6px; top: 5px; border: none; background: transparent; cursor: pointer; color: #aaa; padding: 2px 4px; }
+    .ftrash:hover { color: #b91c1c; }
+    .finput { width: 100%; padding: 5px 9px; border: 1px solid #d1d5db; border-radius: 8px; background: #fffde7; }
+    .finput:focus { outline: none; border-color: #5b3fd1; background: #fff; }
+    .finput.filled { background: #fff; }
+    .fselect { width: 100%; text-align: left; padding: 5px 24px 5px 8px; border: 1px solid #c9c0f3; border-radius: 8px; background: #fff; cursor: pointer; position: relative; margin-bottom: 5px; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fselect.empty { color: #999; }
+    .fselect:after { content: ''; position: absolute; right: 11px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border-right: 1.6px solid #5b3fd1; border-bottom: 1.6px solid #5b3fd1; transform: rotate(45deg); -ms-transform: rotate(45deg); }
+
+    /* Выпадающее меню вариантов (с подменю) */
+    .omenu { display: none; position: absolute; z-index: 500; background: #fff; border: 1px solid #cfc8f2; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,0.18); padding: 3px 0; min-width: 160px; }
+    .omenu.open { display: block; }
+    .oitem { display: block; padding: 6px 26px 6px 12px; cursor: pointer; color: #333; position: relative; white-space: nowrap; }
+    .oitem:hover, .oitem.hover { background: #f1eefd; }
+    .oitem.sel { font-weight: bold; color: #4a3bb5; }
+    .oitem .arrow { position: absolute; right: 8px; color: #999; }
+    .oitem .omenu { left: 100%; top: -4px; }
+    .oitem:hover > .omenu { display: block; }
+
+    /* Предпросмотр */
+    .preview-table { border-collapse: collapse; margin: 4px 0 10px 0; width: auto; min-width: 60%; max-width: calc(100% - 30px); }
+    .preview-table td { border: 1px solid #c8c8d0; padding: 4px 8px; vertical-align: top; min-width: 40px; }
+    .preview-p0 { font-weight: bold; margin: 0 0 10px 0; color: #111; }
+    .preview-p1, .preview-p2, .preview-p3, .preview-p4 { margin: 0 0 5px 0; text-align: justify; }
+    .preview-p1 { padding-left: 0; }
+    .preview-p2 { padding-left: 24px; }
+    .preview-p3 { padding-left: 48px; }
+    .preview-p4 { padding-left: 72px; }
+    .num { font-weight: bold; margin-right: 6px; color: #111; }
+    .ph { background: #fff59d; border-radius: 2px; padding: 0 1px; cursor: pointer; }
+    .ph.empty { color: #8a7a00; }
+    .ph.active { background: #fdba74; outline: 1px solid #f97316; }
+    .ref { background: #f472b6; color: #fff; border-radius: 2px; padding: 0 3px; }
+    .msg { color: #6b7280; padding: 6px 0; }
+    .msg.error { color: #dc2626; }
+    .hint { padding: 10px 14px 16px 14px; font-size: 12px; color: #888; line-height: 1.45; }
+</style>
+</head>
+<body>
+<textarea id="vbaPayload" style="display:none;"></textarea>
+<textarea id="vbaMeta" style="display:none;"></textarea>
+<textarea id="vbaValues" style="display:none;"></textarea>
+
+<div class="toolbar" id="toolbar">
+    <button id="paneBack" class="btn-back" title="Закрыть вставку и вернуться к библиотеке">&#8592; Назад</button>
+    <button id="insertButton" class="btn-insert" disabled title="Вставить пункт в документ (Ctrl+Enter)">Вставить</button>
+
+    <span class="group">
+        <button id="langUk" class="ibtn active" disabled title="Українська">UK</button><button id="langEn" class="ibtn" disabled>EN</button>
+    </span><span class="sepv"></span>
+
+    <span class="group">
+        <button id="toggleTitle" class="ibtn active" disabled title="Вставлять заголовок"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M5 4v16M19 4v16M5 12h14" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg></button><button id="toggleUpper" class="ibtn active" disabled title="Заголовок прописными буквами">АБ</button>
+    </span><span class="sepv"></span>
+
+    <span class="group">
+        <button id="toggleNumbered" class="ibtn active" disabled title="Нумерация пунктов (1. 1.1.)"><svg width="18" height="18" viewBox="0 0 24 24"><text x="1" y="9" font-size="8" fill="currentColor" font-family="Segoe UI">1.</text><text x="1" y="20" font-size="8" fill="currentColor" font-family="Segoe UI">2.</text><path d="M10 6h12M10 17h12" stroke="currentColor" stroke-width="2"/></svg></button><button id="toggleBullet" class="ibtn" disabled title="Маркеры вместо номеров"><svg width="18" height="18" viewBox="0 0 24 24"><circle cx="4" cy="6" r="2.2" fill="currentColor"/><circle cx="4" cy="17" r="2.2" fill="currentColor"/><path d="M10 6h12M10 17h12" stroke="currentColor" stroke-width="2"/></svg></button><button id="toggleWordList" class="ibtn active" disabled title="Нумерация списком Word: продолжает нумерацию документа в месте вставки (иначе номера вставляются текстом)">W</button>
+    </span><span class="sepv"></span>
+
+    <span class="group">
+        <button id="levelBtn" class="ibtn lvl-btn" disabled title="Уровень, который пункт займёт в договоре">Уровень: <b id="levelVal">Авто</b><svg class="chev" width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 3.5L5 7l3.5-3.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </span><span class="sepv"></span>
+
+    <span class="group">
+        <button id="styleOwn" class="ibtn" disabled title="Вставить в оформлении пункта (шрифт и интервалы из базы ClauseBuddy)">Свой стиль</button><button id="styleDoc" class="ibtn active" disabled title="Подстроить под документ: шрифт, размер, цвет, интервалы и выравнивание берутся из текста в месте вставки">Стиль документа</button>
+    </span>
+</div>
+
+<div id="levelMenu" class="lvl-menu"></div>
+
+<div id="main" class="main">
+    <div class="side" id="side"><div class="cview" id="sideView">
+        <div id="clauseName" class="side-head" style="display:none"></div>
+        <div id="sideInfo" style="display:none"></div>
+        <div class="side-title">Поля <span id="fieldsCount"></span></div>
+        <div id="fieldsList"></div>
+        <div class="hint">
+            Поля вставляются с жёлтой подсветкой; значения запоминаются в документе.
+            Щелчок по полю в тексте - перейти к нему. Enter - следующее поле, Ctrl+Enter - вставить.
+            <br>Ссылки <span class="ref">ref</span> станут перекрёстными ссылками Word.
+        </div>
+    </div></div>
+    <div class="preview-col" id="previewFrame"><div class="cview"><div id="lvlWarn" class="lvl-warn"></div><div id="previewArea"><p class="msg">Загрузка пункта...</p></div></div></div>
+</div>
+<div id="optMenu" class="omenu"></div>
+<script type="text/javascript" src="clause-parser.js"></script>
+<script type="text/javascript">
+// ======================= Состояние =======================
+var xmlDoc = null;
+var clauseNode = null;
+var currentClauseId = '';
+var settings = { lang: 'uk', title: true, upper: true, numbered: true, bullet: false, wordList: true, style: true, level: 0 };
+// Ближайший нумерованный абзац над курсором (из VBA): номер, уровень, пустой ли это абзац с курсором
+var host = { found: false, text: '', parts: [], level: 0, self: false };
+var refMap = {};
+var previewTables = [];   // модели таблиц предпросмотра (для WordML)
+var pageTextWidth = 9638; // ширина текста страницы в твипах (из VBA)
+// Страница открыта в панели справа (ClauseBuddy Pane 1.2+): узкая раскладка и кнопка "Назад"
+var paneMode = false;
+function setPaneMode() {
+    if (paneMode) return;
+    paneMode = true;
+    addClass(document.body, 'pane');
+    addEvent($('paneBack'), 'click', function (e) { stopEv(e); try { if (!cbSend('closepane', '')) window.location.href = 'vba:closepane:'; } catch (e2) {} });
+    paneLayout();
+    addEvent(window, 'resize', paneLayout);
+}
+function paneLayout() {
+    if (!paneMode) return;
+    // широкая панель - раскладка как в окне; узкая (< 720 px) - поля над предпросмотром
+    var w = document.documentElement.clientWidth || document.body.clientWidth;
+    if (w < 720) addClass(document.body, 'narrow'); else removeClass(document.body, 'narrow');
+    $('main').style.top = ($('toolbar').offsetHeight || 48) + 'px';
+}
+function setPageWidth(tw) { tw = parseInt(tw, 10); if (tw > 2000 && tw < 40000) pageTextWidth = tw; }      // номер в пункте ("1.2") -> номер в договоре ("5.2.1.2")
+var fieldValues = {};    // поле (текст в скобках) -> значение
+var savedValues = {};    // значения, сохранённые в документе (из VBA)
+var fields = [];         // [{key, opts, label, count}] в порядке появления
+var activeField = '';
+var BULLETS = ['•', '○', '▪', '▫'];
+var META_SEP = String.fromCharCode(31);
+
+var previewArea = document.getElementById('previewArea');
+var insertButton = document.getElementById('insertButton');
+
+function $(id) { return document.getElementById(id); }
+function stopEv(e) {
+    var ev = e || window.event;
+    if (!ev) return;
+    if (ev.stopPropagation) ev.stopPropagation(); else ev.cancelBubble = true;
+}
+
+// ======================= Вызывается из VBA =======================
+function loadData(xmlString, clauseId) {
+    xmlDoc = null; clauseNode = null; currentClauseId = '';
+    try {
+        if (window.DOMParser) {
+            xmlDoc = new DOMParser().parseFromString(xmlString, 'application/xml');
+            if (xmlDoc.getElementsByTagName('parsererror').length) throw new Error(getText(xmlDoc.getElementsByTagName('parsererror')[0]));
+        } else {
+            xmlDoc = new ActiveXObject('Microsoft.XMLDOM');
+            xmlDoc.async = false;
+            if (!xmlDoc.loadXML(xmlString)) throw new Error(xmlDoc.parseError.reason);
+        }
+        var list = xmlDoc.getElementsByTagName('clause');
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].getAttribute('id') === String(clauseId)) { clauseNode = list[i]; break; }
+        }
+        if (!clauseNode) throw new Error('Пункт с ID ' + clauseId + ' не найден.');
+    } catch (e) {
+        showError('Ошибка загрузки пункта: ' + (e.message || e));
+        return;
+    }
+    currentClauseId = String(clauseId);
+    fieldValues = {};
+    activeField = '';
+    closeOptions();
+    $('sideView').scrollTop = 0;
+    previewArea.parentNode.scrollTop = 0;
+    for (var k in savedValues) if (savedValues.hasOwnProperty(k)) fieldValues[k] = savedValues[k];
+
+    var name = clauseNode.getAttribute('name') || '';
+    setText($('clauseName'), name);
+    $('clauseName').title = name + ' (ID ' + currentClauseId + ')';
+    renderInfo();
+
+    var hasEn = nodeText('title-eng') !== '' || nodeText('content-eng') !== '';
+    enableControls(true);
+    $('langEn').disabled = !hasEn;
+    $('langEn').title = hasEn ? 'English' : 'Английского текста нет';
+    if (!hasEn && settings.lang === 'en') settings.lang = 'uk';
+    syncButtons();
+    render();
+}
+
+// Значения полей, сохранённые в документе: строки "поле<US>значение"
+// onlyStore - только запомнить (перед loadData, чтобы не рисовать предыдущий пункт)
+function setSavedValues(text, onlyStore) {
+    savedValues = {};
+    var lines = String(text || '').split('\n');
+    for (var i = 0; i < lines.length; i++) {
+        var parts = lines[i].split(META_SEP);
+        if (parts.length >= 2 && parts[0] !== '') savedValues[parts[0]] = parts[1];
+    }
+    if (onlyStore) return;
+    for (var k in savedValues) {
+        if (savedValues.hasOwnProperty(k) && !fieldValues[k]) fieldValues[k] = savedValues[k];
+    }
+    if (clauseNode) render();
+}
+
+function showError(message) {
+    previewArea.innerHTML = '<p class="msg error"></p>';
+    setText(previewArea.getElementsByTagName('p')[0], message);
+    insertButton.disabled = true;
+}
+
+// ======================= Левая панель: описание и атрибуты =======================
+function nodeText(tag) {
+    if (!clauseNode) return '';
+    var n = clauseNode.getElementsByTagName(tag)[0];
+    return n ? getText(n).trim() : '';
+}
+
+function renderInfo() {
+    var h = '', i;
+    var attrs = clauseNode.getElementsByTagName('attr');
+    if (attrs.length) {
+        h += '<div class="chips">';
+        for (i = 0; i < attrs.length; i++) {
+            var n = attrs[i].getAttribute('name'), v = attrs[i].getAttribute('value') || '', t = attrs[i].getAttribute('type');
+            var val;
+            if (t === 'stars') { val = ''; for (var s = 0; s < (parseInt(v, 10) || 0); s++) val += '★'; val = '<span class="stars">' + val + '</span>'; }
+            else if (t === 'yesno') val = '<span class="yes">' + (v === '1' ? '&#10003;' : '&#8856;') + '</span>';
+            else val = '<span class="yes">' + escapeHtml(v) + '</span>';
+            h += '<span class="chip">' + escapeHtml(n) + val + '</span>';
+        }
+        h += '</div>';
+    }
+    var d = nodeText('description'), c = nodeText('comments');
+    if (d) h += '<div class="side-desc">' + escapeHtml(d) + '</div>';
+    if (c) h += '<div class="side-desc comment">&#128172; ' + escapeHtml(c) + '</div>';
+    $('sideInfo').innerHTML = h;
+}
+
+// ======================= Предпросмотр =======================
+// Из VBA перед loadData: ListString ближайшего нумерованного абзаца, его уровень (0 - нумерации нет), 1 - курсор в этом пустом абзаце
+function hostRec(numText, level) {
+    var m = String(numText || '').match(/\d+/g) || [], r = { found: (parseInt(level, 10) || 0) > 0, text: String(numText || ''), parts: [], level: parseInt(level, 10) || 0, self: false };
+    for (var i = 0; i < m.length; i++) r.parts.push(parseInt(m[i], 10));
+    return r;
+}
+// self = 1: курсор в пустом нумерованном абзаце; prevNum/prevLevel - нумерованный пункт перед ним
+// typed = 1: номера в документе набраны текстом, а не списком Word
+function setHostInfo(numText, level, self, prevNum, prevLevel, typed) {
+    var key = [numText, level, self, prevNum, prevLevel, typed].join('|');
+    if (key === hostKey && clauseNode) { finishPendingInsert(); return; }   // место вставки не изменилось
+    hostKey = key;
+    host = hostRec(numText, level);
+    host.self = !!self;
+    host.typed = !!typed;
+    host.prev = hostRec(prevNum, prevLevel);
+    // список Word не продолжит номера, набранные текстом - вставляем номера тоже текстом
+    if (host.typed && settings.wordList) { settings.wordList = false; syncButtons(); }
+    if (clauseNode) render();
+    finishPendingInsert();
+}
+var hostKey = '';
+// Вернулись в окно - курсор в документе мог переместиться: просим VBA прислать место вставки заново
+function requestHostInfo() {
+    try { if (!cbSend('hostinfo', '')) window.location.href = 'vba:hostinfo:'; } catch (e) {}
+}
+// В панели запрос к Word прямо в момент щелчка "съедает" click (кнопка "Вставить" не срабатывала) -
+// поэтому запрос откладывается, а вставка до его выполнения сначала обновляет место вставки
+var hostTimer = null, pendingInsert = false, insertTimer = null;
+addEvent(window, 'focus', function () {
+    if (!clauseNode) return;
+    if (!paneMode) { requestHostInfo(); return; }
+    if (hostTimer) clearTimeout(hostTimer);
+    hostTimer = setTimeout(function () { hostTimer = null; if (!pendingInsert) requestHostInfo(); }, 400);
+});
+function finishPendingInsert() {
+    if (!pendingInsert) return;
+    pendingInsert = false;
+    if (insertTimer) { clearTimeout(insertTimer); insertTimer = null; }
+    setTimeout(doInsert, 0);
+}
+function effectiveLevel() { return settings.level || (host.found ? Math.min(host.level, 9) : 1); }
+
+// Номера в договоре: родительские номера берутся у ближайшего пункта выше,
+// счёт на выбранном уровне продолжается после него (или начинается с 1)
+function numbering(L) {
+    var parents = [], k, host = window.host;
+    // курсор в пустом пункте "2.", а выбран более глубокий уровень - родитель это пункт перед ним ("1." -> 1.1.)
+    if (host.self && L > host.level) host = host.prev || { found: false, parts: [], level: 0 };
+    for (k = 0; k < L - 1; k++) parents.push(host.found && k < host.parts.length ? host.parts[k] : 1);
+    var start = 1;
+    if (host.found && host.level >= L && host.parts.length >= L) start = host.parts[L - 1] + ((host.self && host.level === L) ? 0 : 1);
+    return { parents: parents, start: start };
+}
+function numParts(raw) {
+    var a = String(raw || '').split('.'), out = [];
+    for (var i = 0; i < a.length; i++) if (a[i] !== '') out.push(parseInt(a[i], 10) || 1);
+    return out;
+}
+
+function render() {
+    if (!clauseNode) return;
+    var titleText = nodeText(settings.lang === 'en' ? 'title-eng' : 'title');
+    var content = nodeText(settings.lang === 'en' ? 'content-eng' : 'content');
+    var hasTitle = settings.title && titleText !== '';
+    var L = effectiveLevel(), nb = numbering(L);
+    var withNums = settings.numbered && !settings.bullet;
+    var titleParts = nb.parents.concat([nb.start]);
+    var html = '', i, maxLevel = 0, firstNum = '';
+
+    // 1-й проход: разбор строк и номера в договоре
+    var blocks = ClauseParser.blocks(content), items = [], lastNum = '';
+    refMap = {}; previewTables = [];
+    for (i = 0; i < blocks.length; i++) {
+        if (blocks[i].type === 'table') {
+            // таблица - с отступом текста предыдущего пункта
+            var tl = items.length ? items[items.length - 1].tlevel : L + (hasTitle ? 1 : 0);
+            if (items.length && items[items.length - 1].table) tl = items[items.length - 1].tlevel;
+            items.push({ table: blocks[i].table, tlevel: tl });
+            continue;
+        }
+        var p = ClauseParser.parseLine(blocks[i].line, lastNum, false, settings.numbered);
+        if (!p) continue;
+        if (p.rawNum && !p.isContinuation) lastNum = p.rawNum;
+        var rel = p.level;
+        if (p.prefixType === 'number') rel = numParts(p.rawNum).length;          // глубина номера без ограничения
+        var disp = '';
+        if (p.prefixType === 'number') {
+            var r = numParts(p.rawNum);
+            var parts = hasTitle ? titleParts.concat(r) : nb.parents.concat([nb.start + r[0] - 1]).concat(r.slice(1));
+            disp = parts.join('.');
+            refMap[p.rawNum.replace(/\.$/, '')] = disp;
+        }
+        var tlevel = L + (hasTitle ? 1 : 0) + rel - 1;
+        if (tlevel > maxLevel) maxLevel = tlevel;
+        items.push({ p: p, rel: rel, disp: disp, tlevel: tlevel });
+    }
+
+    // 2-й проход: HTML предпросмотра
+    if (hasTitle) {
+        var tdisp = titleParts.join('.');
+        if (L > maxLevel) maxLevel = L;
+        html += '<p class="preview-p0" data-kind="title" data-level="1" data-tlevel="' + L + '" data-disp="' + tdisp + '" style="padding-left:' + ((L - 1) * 24) + 'px">' +
+                (withNums ? '<span class="num">' + tdisp + '.</span> ' : '') +
+                inlineHtml(settings.upper ? upperOutsideBrackets(titleText) : titleText) + '</p>';
+        if (withNums) firstNum = tdisp + '.';
+    }
+    for (i = 0; i < items.length; i++) {
+        var it = items[i], q = it.p;
+        if (it.table) {
+            previewTables.push(it.table);
+            html += ClauseParser.tableHtml(it.table, 'view', 'preview-table', inlineHtml)
+                        .replace('<table ', '<table data-kind="table" data-tidx="' + (previewTables.length - 1) + '" data-tlevel="' + it.tlevel +
+                                 '" style="margin-left:' + ((it.tlevel - 1) * 24 + 24) + 'px" ');
+            continue;
+        }
+        var ptype = q.prefixType, prefix = q.prefixText;
+        if (ptype === 'number' && !q.isContinuation) {
+            if (settings.bullet && settings.numbered) { ptype = 'bullet'; prefix = BULLETS[Math.min(it.rel, 4) - 1]; }
+            else if (settings.numbered) { prefix = it.disp + '.'; if (!firstNum) firstNum = prefix; }
+        }
+        html += '<p class="preview-p' + Math.min(q.level, 4) + '" data-kind="item" data-level="' + it.rel + '" data-tlevel="' + it.tlevel +
+                '" data-ptype="' + ptype + '" data-rawnum="' + escapeHtml(q.rawNum) + '" data-disp="' + escapeHtml(it.disp) +
+                '" data-cont="' + (q.isContinuation ? '1' : '0') + '" style="padding-left:' + ((it.tlevel - 1) * 24) + 'px">' +
+                (prefix ? '<span class="num">' + escapeHtml(prefix) + '</span> ' : '') +
+                inlineHtml(q.cleanText) + '</p>';
+    }
+
+    previewArea.innerHTML = html || '<p class="msg">Нет текста на выбранном языке.</p>';
+    renderLevelInfo(L, maxLevel, firstNum);
+    buildFields();
+    applyFieldValues();
+    insertButton.disabled = (html === '');
+}
+
+// Подсказка под переключателем уровня и предупреждения над предпросмотром
+function renderLevelInfo(L, maxLevel, firstNum) {
+    var i, hostName = host.found ? (host.text.replace(/\s+$/, '') || 'уровень ' + host.level) : '';
+    $('levelVal').innerHTML = settings.level ? String(L) : 'Авто (' + L + ')';
+    $('levelBtn').title = 'Уровень в договоре: ' + L + (firstNum ? ', первый номер ' + firstNum : '') +
+        (settings.level ? '' : host.found ? ' - как у пункта ' + hostName + ' выше' : ' - нумерованных пунктов выше нет');
+    if ($('levelMenu').className.indexOf('open') >= 0) buildLevelMenu();
+
+    var warn = [];
+    if (settings.numbered && !settings.bullet) {
+        if (host.found && L > host.level + 1) {
+            var miss = [];
+            for (i = host.level + 1; i < L; i++) miss.push(i);
+            warn.push('Ближайший пункт выше (' + escapeHtml(hostName) + ') - уровня ' + host.level + ', а выбран уровень ' + L +
+                      ': пропущен уровень ' + miss.join(', ') + '.');
+        }
+        if (host.typed && settings.wordList) warn.push('Номера в документе набраны текстом - список Word их не продолжит. Отключите «W», чтобы вставить номера текстом.');
+        if (!host.found && L > 1) warn.push('Выше курсора нет нумерованных пунктов - номера начнутся с ' + escapeHtml(firstNum || '1.') + '.');
+    }
+    if (maxLevel > 9) warn.push('Подпункты уходят глубже 9 уровня (максимум Word) - они будут поставлены на 9 уровень.');
+    $('lvlWarn').innerHTML = warn.join('<br>');
+    toggleClass($('lvlWarn'), 'show', warn.length > 0);
+}
+
+// Прописные буквы в заголовке, но не внутри [полей] (иначе поле не совпадёт с тем же полем в тексте)
+function upperOutsideBrackets(text) {
+    var segs = ClauseParser.scanBrackets(text), out = '';
+    for (var i = 0; i < segs.length; i++) out += segs[i].type === 'text' ? segs[i].raw.toUpperCase().replace(/<(\/?)(B|I|U|SUP)>/g, function (m, sl, t) { return '<' + sl + t.toLowerCase() + '>'; }) : segs[i].raw;
+    return out;
+}
+
+// Текст строки -> HTML: форматирование, поля [..] (с вариантами) и ссылки [ref:..]
+function inlineHtml(text) {
+    var segs = ClauseParser.scanBrackets(text), out = '';
+    for (var i = 0; i < segs.length; i++) {
+        var sg = segs[i];
+        if (sg.type === 'text') { out += ClauseParser.formatTags(sg.raw, 'view'); continue; }
+        if (sg.type === 'ref') {
+            var target = sg.inner.replace(/^ref:\s*/i, '');
+            var shown = refMap[target.replace(/\.$/, '')] || target;     // номер в договоре, если ссылка на этот же пункт
+            out += '<span class="ref" data-ref="' + escapeHtml(target) + '">' + escapeHtml(shown) + '</span>';
+            continue;
+        }
+        var key = sg.inner.replace(/^\s+|\s+$/g, '');
+        if (key === '') { out += escapeHtml(sg.raw); continue; }
+        out += '<span class="ph empty" data-field="' + escapeHtml(key) + '">' + escapeHtml(ClauseParser.placeholderLabel(key)) + '</span>';
+    }
+    return out;
+}
+
+// ======================= Карточки полей =======================
+function findField(key) {
+    for (var i = 0; i < fields.length; i++) if (fields[i].key === key) return fields[i];
+    return null;
+}
+
+function buildFields() {
+    var spans = previewArea.getElementsByTagName('span');
+    fields = [];
+    for (var i = 0; i < spans.length; i++) {
+        if (!hasClass(spans[i], 'ph')) continue;
+        var key = spans[i].getAttribute('data-field');
+        var f = findField(key);
+        if (f) { f.count++; continue; }
+        fields.push({ key: key, opts: ClauseParser.parseOptions(key), label: ClauseParser.placeholderLabel(key), count: 1 });
+        spans[i].onclick = null;
+    }
+    for (var s = 0; s < spans.length; s++) {
+        if (hasClass(spans[s], 'ph')) spans[s].onclick = makeFocus(spans[s].getAttribute('data-field'));
+    }
+
+    var list = $('fieldsList');
+    setText($('fieldsCount'), fields.length ? '(' + fields.length + ')' : '');
+    if (!fields.length) { list.innerHTML = '<div class="no-fields-msg">В пункте нет полей для заполнения.</div>'; return; }
+
+    var h = '';
+    for (var j = 0; j < fields.length; j++) {
+        var fl = fields[j], ek = escapeHtml(fl.key);
+        h += '<div class="fcard" data-field="' + ek + '">';
+        h += '<div class="flabel" title="' + escapeHtml(fl.label) + '">' + escapeHtml(fl.label) +
+             (fl.count > 1 ? '<span class="fcount">&times;' + fl.count + '</span>' : '') +
+             (savedValues[fl.key] ? '<span class="saved-mark" title="Значение уже использовалось в этом документе">&#10003; из документа</span>' : '') + '</div>';
+        h += '<button type="button" class="ftrash" title="Очистить" data-field="' + ek + '" onclick="clearField(this.getAttribute(\'data-field\'))">' +
+             '<svg width="13" height="13" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" stroke="currentColor" stroke-width="2" fill="none"/></svg></button>';
+        if (fl.opts.length) {
+            h += '<button type="button" class="fselect" data-field="' + ek + '" onclick="openOptions(event, this)"></button>';
+        }
+        h += '<input type="text" class="finput" data-index="' + j + '" data-field="' + ek + '" placeholder="' +
+             (fl.opts.length ? 'Свой вариант...' : escapeHtml(fl.label)) + '">';
+        h += '</div>';
+    }
+    list.innerHTML = h;
+    var inputs = list.getElementsByTagName('input');
+    for (var n = 0; n < inputs.length; n++) {
+        addEvent(inputs[n], 'keyup', onFieldInput);
+        addEvent(inputs[n], 'input', onFieldInput);
+        addEvent(inputs[n], 'focus', onFieldFocus);
+        addEvent(inputs[n], 'keydown', onFieldKeyDown);
+    }
+}
+
+function makeFocus(key) {
+    return function (e) { stopEv(e); focusField(key); };
+}
+
+function cardOf(key) {
+    var divs = $('fieldsList').getElementsByTagName('div');
+    for (var i = 0; i < divs.length; i++) if (hasClass(divs[i], 'fcard') && divs[i].getAttribute('data-field') === key) return divs[i];
+    return null;
+}
+
+function focusField(key) {
+    var card = cardOf(key);
+    if (!card) return;
+    var btns = card.getElementsByTagName('button');
+    for (var i = 0; i < btns.length; i++) {
+        if (hasClass(btns[i], 'fselect')) { setActive(key); openOptions(null, btns[i]); return; }
+    }
+    var inp = card.getElementsByTagName('input')[0];
+    if (inp) inp.focus();
+}
+
+function onFieldInput(e) {
+    var input = e.target || e.srcElement;
+    setValue(input.getAttribute('data-field'), input.value.replace(/^\s+|\s+$/g, ''), true);
+}
+function onFieldFocus(e) { closeOptions(); setActive((e.target || e.srcElement).getAttribute('data-field')); }
+
+// Enter - к следующему полю
+function onFieldKeyDown(e) {
+    if (e.keyCode === 13 && !e.ctrlKey) {
+        if (e.preventDefault) e.preventDefault();
+        var idx = parseInt((e.target || e.srcElement).getAttribute('data-index'), 10);
+        if (fields[idx + 1]) focusField(fields[idx + 1].key);
+    }
+}
+
+function setValue(key, v, fromInput) {
+    if (v === '') delete fieldValues[key]; else fieldValues[key] = v;
+    applyFieldValues(fromInput);
+}
+function clearField(key) { setValue(key, ''); focusField(key); }
+
+// Значения -> предпросмотр и карточки
+function applyFieldValues() {
+    var spans = previewArea.getElementsByTagName('span'), i;
+    for (i = 0; i < spans.length; i++) {
+        if (!hasClass(spans[i], 'ph')) continue;
+        var key = spans[i].getAttribute('data-field'), v = fieldValues[key];
+        setText(spans[i], v ? v : ClauseParser.placeholderLabel(key));
+        toggleClass(spans[i], 'empty', !v);
+    }
+    for (var j = 0; j < fields.length; j++) {
+        var fl = fields[j], card = cardOf(fl.key), val = fieldValues[fl.key] || '';
+        if (!card) continue;
+        toggleClass(card, 'filled', !!val);
+        var inp = card.getElementsByTagName('input')[0];
+        var isOption = optionValueExists(fl.opts, val);
+        if (inp && document.activeElement !== inp) inp.value = (fl.opts.length && isOption) ? '' : val;
+        if (inp) toggleClass(inp, 'filled', !!val);
+        var btns = card.getElementsByTagName('button');
+        for (var b = 0; b < btns.length; b++) {
+            if (!hasClass(btns[b], 'fselect')) continue;
+            setText(btns[b], isOption ? val : (val ? 'Свой вариант' : 'Выберите вариант'));
+            toggleClass(btns[b], 'empty', !isOption);
+        }
+    }
+}
+
+function optionValueExists(opts, val) {
+    if (!val) return false;
+    for (var i = 0; i < opts.length; i++) {
+        if (!opts[i].children && opts[i].label === val) return true;
+        var ch = opts[i].children || [];
+        for (var k = 0; k < ch.length; k++) if (optionText(opts[i], ch[k]) === val) return true;
+    }
+    return false;
+}
+// Текст варианта с подвариантом: "Компанія" + "ТОВ" -> "Компанія ТОВ"
+function optionText(parent, child) { return child ? parent.label + ' ' + child.label : parent.label; }
+
+function setActive(key) {
+    activeField = key;
+    var divs = $('fieldsList').getElementsByTagName('div'), i, first = null;
+    for (i = 0; i < divs.length; i++) if (hasClass(divs[i], 'fcard')) toggleClass(divs[i], 'active', divs[i].getAttribute('data-field') === key);
+    var spans = previewArea.getElementsByTagName('span');
+    for (i = 0; i < spans.length; i++) {
+        if (!hasClass(spans[i], 'ph')) continue;
+        var on = spans[i].getAttribute('data-field') === key;
+        toggleClass(spans[i], 'active', on);
+        if (on && !first) first = spans[i];
+    }
+    if (first) {
+        var box = previewArea.parentNode;
+        if (first.offsetTop < box.scrollTop || first.offsetTop > box.scrollTop + box.clientHeight - 30) box.scrollTop = Math.max(0, first.offsetTop - 60);
+    }
+}
+
+// ======================= Меню вариантов =======================
+function openOptions(e, btn) {
+    stopEv(e);
+    var key = btn.getAttribute('data-field'), fl = findField(key), m = $('optMenu');
+    if (!fl) return;
+    if (hasClass(m, 'open') && m.getAttribute('data-field') === key) { closeOptions(); return; }
+    setActive(key);
+    var cur = fieldValues[key] || '', h = '';
+    for (var i = 0; i < fl.opts.length; i++) {
+        var o = fl.opts[i];
+        if (o.children && o.children.length) {
+            h += '<div class="oitem">' + escapeHtml(o.label) + '<span class="arrow">&#9656;</span><div class="omenu">';
+            for (var k = 0; k < o.children.length; k++) {
+                var t = optionText(o, o.children[k]);
+                h += '<div class="oitem' + (t === cur ? ' sel' : '') + '" data-v="' + escapeHtml(t) + '" onclick="pickOption(event, this)">' + escapeHtml(o.children[k].label) + '</div>';
+            }
+            h += '</div></div>';
+        } else {
+            h += '<div class="oitem' + (o.label === cur ? ' sel' : '') + '" data-v="' + escapeHtml(o.label) + '" onclick="pickOption(event, this)">' + escapeHtml(o.label) + '</div>';
+        }
+    }
+    m.innerHTML = h;
+    m.setAttribute('data-field', key);
+    var r = btn.getBoundingClientRect();
+    m.style.left = Math.round(r.left) + 'px';
+    m.style.top = Math.round(r.bottom + 2) + 'px';
+    m.style.minWidth = Math.round(r.right - r.left) + 'px';
+    addClass(m, 'open');
+}
+function pickOption(e, item) {
+    stopEv(e);
+    var key = $('optMenu').getAttribute('data-field');
+    closeOptions();
+    setValue(key, item.getAttribute('data-v'));
+    var idx = -1;
+    for (var i = 0; i < fields.length; i++) if (fields[i].key === key) idx = i;
+    if (fields[idx + 1]) focusField(fields[idx + 1].key);
+}
+function closeOptions() { removeClass($('optMenu'), 'open'); }
+addEvent(document, 'click', function () { closeOptions(); });
+addEvent($('sideView'), 'scroll', function () { closeOptions(); });
+cbThinScroll($('side'));
+cbThinScroll($('previewFrame'));
+
+// ======================= Кнопки =======================
+var BTN_IDS = ['langUk', 'langEn', 'toggleTitle', 'toggleUpper', 'toggleNumbered', 'toggleBullet', 'toggleWordList', 'levelBtn', 'styleOwn', 'styleDoc'];
+function enableControls(on) {
+    for (var i = 0; i < BTN_IDS.length; i++) $(BTN_IDS[i]).disabled = !on;
+}
+
+function syncButtons() {
+    toggleClass($('langUk'), 'active', settings.lang === 'uk');
+    toggleClass($('langEn'), 'active', settings.lang === 'en');
+    toggleClass($('toggleTitle'), 'active', settings.title);
+    toggleClass($('toggleUpper'), 'active', settings.upper);
+    toggleClass($('toggleNumbered'), 'active', settings.numbered);
+    toggleClass($('toggleBullet'), 'active', settings.bullet);
+    toggleClass($('toggleWordList'), 'active', settings.wordList);
+    toggleClass($('styleOwn'), 'active', !settings.style);
+    toggleClass($('styleDoc'), 'active', settings.style);
+    if (clauseNode) {
+        $('toggleUpper').disabled = !settings.title;
+        $('toggleBullet').disabled = !settings.numbered;
+        $('toggleWordList').disabled = !settings.numbered || settings.bullet;
+    }
+}
+
+function setSetting(name, value) {
+    settings[name] = value;
+    syncButtons();
+    if (name !== 'style') render();
+}
+
+addEvent($('langUk'), 'click', function () { if (!this.disabled) setSetting('lang', 'uk'); });
+addEvent($('langEn'), 'click', function () { if (!this.disabled) setSetting('lang', 'en'); });
+addEvent($('toggleTitle'), 'click', function () { if (!this.disabled) setSetting('title', !settings.title); });
+addEvent($('toggleUpper'), 'click', function () { if (!this.disabled) setSetting('upper', !settings.upper); });
+addEvent($('toggleNumbered'), 'click', function () { if (!this.disabled) setSetting('numbered', !settings.numbered); });
+addEvent($('toggleBullet'), 'click', function () { if (!this.disabled) setSetting('bullet', !settings.bullet); });
+addEvent($('toggleWordList'), 'click', function () { if (!this.disabled) setSetting('wordList', !settings.wordList); });
+addEvent($('styleOwn'), 'click', function () { if (!this.disabled) setSetting('style', false); });
+addEvent($('styleDoc'), 'click', function () { if (!this.disabled) setSetting('style', true); });
+addEvent(insertButton, 'click', handleInsertClick);
+
+// ---------- Выпадающий список уровня ----------
+var levelKb = -1;
+function firstNumFor(L) { var nb = numbering(L); return nb.parents.concat([nb.start]).join('.') + '.'; }
+function buildLevelMenu() {
+    var nums = settings.numbered && !settings.bullet;
+    var autoL = host.found ? Math.min(host.level, 9) : 1;
+    var html = '<div class="lvl-item' + (settings.level === 0 ? ' active' : '') + '" data-l="0">Авто' +
+               '<span class="sub">' + (host.found ? 'как ' + escapeHtml(host.text.replace(/\s+$/, '')) + ' - ур. ' + autoL : 'номеров выше нет - ур. 1') + '</span></div><div class="lvl-sep"></div>';
+    for (var l = 1; l <= 5; l++) {
+        html += '<div class="lvl-item' + (settings.level === l ? ' active' : '') + '" data-l="' + l + '">Уровень ' + l +
+                (nums ? '<span class="sub">' + escapeHtml(firstNumFor(l)) + '</span>' : '') + '</div>';
+    }
+    $('levelMenu').innerHTML = html;
+    var items = $('levelMenu').children;
+    for (var i = 0; i < items.length; i++) {
+        if (!hasClass(items[i], 'lvl-item')) continue;
+        addEvent(items[i], 'click', function (e) { stopEv(e); chooseLevel(parseInt(this.getAttribute('data-l'), 10) || 0); });
+    }
+}
+function levelItems() {
+    var out = [], ch = $('levelMenu').children;
+    for (var i = 0; i < ch.length; i++) if (hasClass(ch[i], 'lvl-item')) out.push(ch[i]);
+    return out;
+}
+function openLevelMenu() {
+    closeOptions();
+    buildLevelMenu();
+    var b = $('levelBtn'), m = $('levelMenu');
+    var left = b.getBoundingClientRect().left;
+    var maxLeft = (document.documentElement.clientWidth || document.body.clientWidth) - 260;
+    m.style.left = Math.max(6, Math.min(left, maxLeft)) + 'px';
+    m.style.top = Math.round(b.getBoundingClientRect().bottom + 4) + 'px';
+    addClass(m, 'open'); addClass(b, 'open');
+    levelKb = -1;
+}
+function closeLevelMenu() { removeClass($('levelMenu'), 'open'); removeClass($('levelBtn'), 'open'); levelKb = -1; }
+function isLevelMenuOpen() { return hasClass($('levelMenu'), 'open'); }
+function chooseLevel(l) { settings.level = l; closeLevelMenu(); render(); }
+addEvent($('levelBtn'), 'click', function (e) {
+    stopEv(e);
+    if (this.disabled) return;
+    if (isLevelMenuOpen()) closeLevelMenu(); else openLevelMenu();
+});
+addEvent(document, 'click', function () { closeLevelMenu(); });
+
+// Ctrl+Enter - вставить, Esc - закрыть меню
+addEvent(document, 'keydown', function (e) {
+    if (e.keyCode === 13 && e.ctrlKey) { if (e.preventDefault) e.preventDefault(); handleInsertClick(); }
+    if (e.keyCode === 27) { closeOptions(); closeLevelMenu(); }
+    if (isLevelMenuOpen() && (e.keyCode === 38 || e.keyCode === 40 || e.keyCode === 13)) {
+        var its = levelItems();
+        if (e.keyCode === 13 && !e.ctrlKey) { if (levelKb >= 0) chooseLevel(parseInt(its[levelKb].getAttribute('data-l'), 10) || 0); }
+        else if (e.keyCode !== 13) {
+            levelKb = (levelKb + (e.keyCode === 40 ? 1 : its.length - 1)) % its.length;
+            for (var k = 0; k < its.length; k++) toggleClass(its[k], 'kb', k === levelKb);
+        }
+        if (e.preventDefault) e.preventDefault();
+    }
+});
+
+// ======================= Вставка: WordprocessingML + метаданные для VBA =======================
+function xmlEscape(text) {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function metaField(v) { return String(v === null || v === undefined ? '' : v).replace(/[\r\n\u001f]/g, ' '); }
+
+// Каждый абзац и каждая ссылка обёрнуты скрытыми закладками _CB<token>P<n> / _CB<token>R<n>:
+// по ним VBA находит вставленные абзацы (нумерация списком Word) и ссылки (поля REF)
+function convertPreviewToWordML(container, listMode, guessStyle) {
+    var ctx = {
+        listMode: listMode,
+        token: (new Date()).getTime().toString(36) + Math.floor(Math.random() * 1296).toString(36),
+        bmId: 9000, refs: [], meta: [], fields: []
+    };
+    var hasTitle = false;
+    var paras = [], ch = container.childNodes;
+    for (i = 0; i < ch.length; i++) if (ch[i].nodeType === 1 && (ch[i].tagName === 'P' || ch[i].tagName === 'TABLE')) paras.push(ch[i]);
+    var xml = '', parts = [], i;
+    for (i = 0; i < paras.length; i++) {
+        if (paras[i].getAttribute('data-kind') === 'title') hasTitle = true;
+        var px = paras[i].tagName === 'TABLE' ? tableToWordML(paras[i], ctx) : paragraphToWordML(paras[i], i, ctx);
+        if (px) parts.push(px);
+    }
+    // закладка всего пункта ставится в обычные абзацы (не внутрь таблицы)
+    var firstP = -1, lastP = -1;
+    for (i = 0; i < parts.length; i++) if (parts[i].indexOf('<w:tbl>') !== 0) { if (firstP < 0) firstP = i; lastP = i; }
+    // Весь пункт - в скрытой закладке _CBC<token>: по ней "Проверка договора" находит пункт и сравнивает с базой
+    if (firstP >= 0) {
+        var cbm = '_CBC' + ctx.token, cid = ctx.bmId++;
+        parts[firstP] = parts[firstP].replace('</w:pPr>', '</w:pPr><w:bookmarkStart w:id="' + cid + '" w:name="' + cbm + '"/>');
+        var last = lastP, endAt = parts[last].lastIndexOf('</w:p>');
+        parts[last] = parts[last].substring(0, endAt) + '<w:bookmarkEnd w:id="' + cid + '"/>' + parts[last].substring(endAt);
+        ctx.meta.push(['C', cbm].join(META_SEP));
+    }
+    xml = parts.join('');
+    var meta = ['M', listMode ? '1' : '0', hasTitle ? '1' : '0', ctx.token, guessStyle ? '1' : '0', settings.lang, effectiveLevel()].join(META_SEP) + '\n' +
+               ctx.meta.join('\n') + (ctx.refs.length ? '\n' + ctx.refs.join('\n') : '') + (ctx.fields.length ? '\n' + ctx.fields.join('\n') : '');
+    return { xml: xml, meta: meta };
+}
+
+function paragraphToWordML(p, index, ctx) {
+    var kind = p.getAttribute('data-kind');
+    if (kind !== 'title' && kind !== 'item') return '';
+    var isTitle = (kind === 'title');
+    var lvl = parseInt(p.getAttribute('data-level') || '1', 10) || 1;
+    var tlevel = parseInt(p.getAttribute('data-tlevel') || '1', 10) || 1;      // уровень в договоре
+    var ptype = p.getAttribute('data-ptype') || 'none';
+    var isCont = p.getAttribute('data-cont') === '1';
+
+    var hasPrefix = false;
+    for (var c = 0; c < p.childNodes.length; c++) {
+        if (p.childNodes[c].nodeType === 1 && hasClass(p.childNodes[c], 'num')) { hasPrefix = true; break; }
+    }
+    var wordNumbered = ctx.listMode && hasPrefix && !isCont && (isTitle || ptype === 'number');   // номер поставит список Word
+    var showPrefix = hasPrefix && !wordNumbered;
+
+    // Отступ - по уровню в договоре (у заголовка - только если у него номер текстом)
+    var leftInd = 0, hangingInd = 0;
+    if (!isTitle || showPrefix) {
+        if (tlevel <= 1)      { leftInd = 480;  hangingInd = showPrefix ? 480 : 0; }
+        else if (tlevel == 2) { leftInd = 1080; hangingInd = showPrefix ? 600 : 0; }
+        else if (tlevel == 3) { leftInd = 1800; hangingInd = showPrefix ? 720 : 0; }
+        else                  { leftInd = 2520 + (Math.min(tlevel, 9) - 4) * 720; hangingInd = showPrefix ? 720 : 0; }
+    }
+
+    var xml = '<w:p><w:pPr>';
+    if (isTitle) {
+        xml += '<w:keepNext/><w:spacing w:before="120" w:after="120"/>';
+        if (showPrefix) xml += '<w:tabs><w:tab w:val="left" w:pos="' + leftInd + '"/></w:tabs><w:ind w:left="' + leftInd + '" w:hanging="' + hangingInd + '"/>';
+    } else {
+        if (showPrefix) xml += '<w:tabs><w:tab w:val="left" w:pos="' + leftInd + '"/></w:tabs>';
+        xml += '<w:spacing w:after="100" w:line="260" w:lineRule="auto"/>';
+        if (!wordNumbered) xml += '<w:ind w:left="' + leftInd + '" w:hanging="' + hangingInd + '"/>';
+        xml += '<w:jc w:val="both"/>';
+    }
+    xml += '</w:pPr>';
+
+    var bm = '_CB' + ctx.token + 'P' + index;
+    var id = ctx.bmId++;
+    xml += '<w:bookmarkStart w:id="' + id + '" w:name="' + bm + '"/>';
+    var state = { afterPrefix: false, skipPrefix: !showPrefix };
+    for (var i = 0; i < p.childNodes.length; i++) {
+        xml += nodeToRuns(p.childNodes[i], { b: isTitle, i: false, u: false, sup: false, hl: '' }, state, leftInd, ctx);
+    }
+    xml += '<w:bookmarkEnd w:id="' + id + '"/></w:p>';
+
+    ctx.meta.push(['P', bm, kind, lvl, ptype, p.getAttribute('data-rawnum') || '', isCont ? '1' : '0', p.getAttribute('data-disp') || ''].join(META_SEP));
+    return xml;
+}
+
+// Отступ текста пункта по уровню в договоре (твипы) - как у абзацев
+function levelIndent(tlevel) {
+    if (tlevel <= 1) return 480;
+    if (tlevel == 2) return 1080;
+    if (tlevel == 3) return 1800;
+    return 2520 + (Math.min(tlevel, 9) - 4) * 720;
+}
+
+// Таблица предпросмотра -> <w:tbl>: объединения (gridSpan / vMerge), тонкие рамки, ширина - до правого поля
+function tableToWordML(tableEl, ctx) {
+    var t = previewTables[parseInt(tableEl.getAttribute('data-tidx'), 10)];
+    if (!t || !t.rows || !t.cols) return '';
+    var tlevel = parseInt(tableEl.getAttribute('data-tlevel') || '1', 10) || 1;
+    var ind = levelIndent(tlevel), width = Math.max(pageTextWidth - ind, 2400);
+    var colW = Math.floor(width / t.cols), r, c, k;
+    var tds = {}, all = tableEl.getElementsByTagName('td');
+    for (k = 0; k < all.length; k++) tds[all[k].getAttribute('data-rc')] = all[k];
+    var b = function (n) { return '<w:' + n + ' w:val="single" w:sz="4" w:space="0" w:color="auto"/>'; };
+    var xml = '<w:tbl><w:tblPr><w:tblW w:w="' + (colW * t.cols) + '" w:type="dxa"/><w:tblInd w:w="' + ind + '" w:type="dxa"/>' +
+              '<w:tblBorders>' + b('top') + b('left') + b('bottom') + b('right') + b('insideH') + b('insideV') + '</w:tblBorders>' +
+              '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar>' +
+              '<w:tblLook w:val="0000"/></w:tblPr><w:tblGrid>';
+    for (c = 0; c < t.cols; c++) xml += '<w:gridCol w:w="' + colW + '"/>';
+    xml += '</w:tblGrid>';
+    for (r = 0; r < t.rows; r++) {
+        xml += '<w:tr>';
+        c = 0;
+        while (c < t.cols) {
+            var cell = t.cells[r][c], span = 1, vm = '', content = '';
+            if (cell.covered && cell.mark === '^') {
+                var o = r - 1;                                   // ячейка-владелец объединения по вертикали
+                while (o > 0 && t.cells[o][c].covered && t.cells[o][c].mark === '^') o--;
+                span = t.cells[o][c].colspan || 1;
+                vm = '<w:vMerge/>';
+            } else if (cell.covered) { c++; continue; }        // ">" без владельца в строке - пропуск
+            else {
+                span = cell.colspan;
+                if (cell.rowspan > 1) vm = '<w:vMerge w:val="restart"/>';
+                var td = tds[r + ',' + c];
+                if (td) {
+                    var st = { afterPrefix: false, skipPrefix: true };
+                    for (k = 0; k < td.childNodes.length; k++) content += nodeToRuns(td.childNodes[k], { b: false, i: false, u: false, sup: false, hl: '' }, st, 0, ctx);
+                }
+            }
+            xml += '<w:tc><w:tcPr><w:tcW w:w="' + (colW * span) + '" w:type="dxa"/>' + (span > 1 ? '<w:gridSpan w:val="' + span + '"/>' : '') + vm + '</w:tcPr>' +
+                   '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:ind w:left="0" w:firstLine="0"/><w:jc w:val="left"/></w:pPr>' + content + '</w:p></w:tc>';
+            c += span;
+        }
+        xml += '</w:tr>';
+    }
+    // после таблицы Word требует абзац; пустой абзац-разделитель
+    return xml + '</w:tbl>';
+}
+
+function nodeToRuns(node, props, state, leftInd, ctx) {
+    if (node.nodeType === 3) {
+        var text = node.nodeValue || '';
+        if (state.afterPrefix) {
+            text = text.replace(/^[\s ]+/, '');
+            if (text !== '') state.afterPrefix = false;
+        }
+        if (text === '') return '';
+        var rPr = '';
+        if (props.b) rPr += '<w:b/>';
+        if (props.i) rPr += '<w:i/>';
+        if (props.hl) rPr += '<w:highlight w:val="' + props.hl + '"/>';
+        if (props.u) rPr += '<w:u w:val="single"/>';
+        if (props.sup) rPr += '<w:vertAlign w:val="superscript"/>';
+        return '<w:r>' + (rPr ? '<w:rPr>' + rPr + '</w:rPr>' : '') +
+               '<w:t xml:space="preserve">' + xmlEscape(text.replace(/ /g, ' ')) + '</w:t></w:r>';
+    }
+    if (node.nodeType !== 1) return '';
+
+    var tag = node.tagName.toLowerCase();
+    if (tag === 'br') return '<w:r><w:br/></w:r>';
+
+    var isPrefix = hasClass(node, 'num');
+    if (isPrefix && state.skipPrefix) { state.afterPrefix = true; return ''; }
+
+    var p2 = { b: props.b, i: props.i, u: props.u, sup: props.sup, hl: props.hl };
+    if (tag === 'b' || tag === 'strong' || isPrefix) p2.b = true;
+    if (tag === 'i' || tag === 'em') p2.i = true;
+    if (tag === 'u') p2.u = true;
+    if (tag === 'sup') p2.sup = true;
+    var isRef = hasClass(node, 'ref');
+    var isField = !isRef && hasClass(node, 'ph');
+    if (isRef) p2.hl = 'magenta';
+    else if (isField) p2.hl = 'yellow';   // поля (заполненные и пустые) - с жёлтой подсветкой
+
+    var inner = '';
+    for (var k = 0; k < node.childNodes.length; k++) {
+        inner += nodeToRuns(node.childNodes[k], p2, state, leftInd, ctx);
+    }
+    if (isRef) {
+        var rbm = '_CB' + ctx.token + 'R' + ctx.refs.length;
+        var rid = ctx.bmId++;
+        ctx.refs.push(['R', rbm, metaField(node.getAttribute('data-ref'))].join(META_SEP));
+        inner = '<w:bookmarkStart w:id="' + rid + '" w:name="' + rbm + '"/>' + inner + '<w:bookmarkEnd w:id="' + rid + '"/>';
+    }
+    if (isField && inner) {
+        // Поле - в скрытой закладке _CBF<token>x<n>: "Поля документа" находит все его вхождения
+        var fbm = '_CBF' + ctx.token + 'x' + ctx.fields.length, fid = ctx.bmId++;
+        ctx.fields.push(['F', fbm, metaField(node.getAttribute('data-field'))].join(META_SEP));
+        inner = '<w:bookmarkStart w:id="' + fid + '" w:name="' + fbm + '"/>' + inner + '<w:bookmarkEnd w:id="' + fid + '"/>';
+    }
+    if (isPrefix) {
+        if (leftInd > 0) inner += '<w:r><w:tab/></w:r>';
+        state.afterPrefix = true;
+    }
+    return inner;
+}
+
+// Заполненные поля для сохранения в документе
+function collectValues() {
+    var lines = [];
+    for (var i = 0; i < fields.length; i++) {
+        var v = fieldValues[fields[i].key];
+        if (v) lines.push(metaField(fields[i].key) + META_SEP + metaField(v));
+    }
+    return lines.join('\n');
+}
+
+function handleInsertClick() {
+    if (insertButton.disabled || pendingInsert) return false;
+    closeOptions();
+    if (paneMode && hostTimer) {
+        // панель только что получила фокус - сначала узнаём, где курсор в документе
+        clearTimeout(hostTimer); hostTimer = null;
+        pendingInsert = true;
+        insertTimer = setTimeout(function () { insertTimer = null; finishPendingInsert(); }, 1500);
+        requestHostInfo();
+        return false;
+    }
+    doInsert();
+    return false;
+}
+function doInsert() {
+    if (insertButton.disabled) return;
+    try {
+        var listMode = settings.wordList && settings.numbered && !settings.bullet;
+        var result = convertPreviewToWordML(previewArea, listMode, settings.style);
+        $('vbaPayload').value = result.xml;
+        $('vbaMeta').value = result.meta;
+        $('vbaValues').value = collectValues();
+        if (!cbSend('notifyinsert', '')) window.location.href = 'vba:notifyinsert:';
+    } catch (e) {
+        alert('Ошибка при подготовке текста для вставки: ' + e.message);
+    }
+    return false;
+}
+</script>
+</body>
+</html>

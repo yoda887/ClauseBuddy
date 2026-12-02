@@ -32,6 +32,16 @@ Private docParaIndex As Object   ' номер -> Array(абзац до вста�
 Private inPane As Boolean        ' страница в панели справа (ClauseBuddy Pane 1.2+), форма скрыта
 Private navigated As Boolean     ' окно: страница уже загружается
 
+' Встроенный браузер формы - по имени, без раннего связывания: на компьютере, где элемент
+' WebBrowser (Shell.Explorer) не загружается, ссылка Me.WebBrowser1 давала ошибку компиляции
+' всего модуля ("Method or data member not found") и ломала и панель справа
+Private Function Wb() As Object
+    On Error Resume Next
+    Set Wb = Me.Controls("WebBrowser1").Object
+    If Wb Is Nothing Then Set Wb = Me.Controls("WebBrowser1")
+    Err.Clear
+End Function
+
 Private Sub UserForm_Initialize()
     Utils.WidenForm Me, 1.1
     Utils.FillFormWithBrowser Me
@@ -43,7 +53,7 @@ Private Sub NavigateWindow()
     If navigated Then Exit Sub
     navigated = True
     On Error Resume Next
-    Me.WebBrowser1.Navigate Utils.PageUrl(Utils.TEMPLATE_INSERT)
+    Wb().Navigate Utils.PageUrl(Utils.TEMPLATE_INSERT)
     If Err.Number <> 0 Then
         MsgBox "Не удалось загрузить шаблон: " & Utils.TemplatePath(Utils.TEMPLATE_INSERT) & vbCrLf & Err.Description, vbCritical, "ClauseBuddy"
     End If
@@ -63,7 +73,7 @@ Private Function PageDoc() As Object
     If inPane Then
         Set PageDoc = Utils.PaneApi().PageDocument("insert")
     Else
-        Set PageDoc = Me.WebBrowser1.Document
+        Set PageDoc = Wb().Document
     End If
     Err.Clear
 End Function
@@ -79,7 +89,7 @@ End Sub
 
 
 Private Sub WebBrowser1_DocumentComplete(ByVal pDisp As Object, URL As Variant)
-    If Not pDisp Is Me.WebBrowser1.Application Then Exit Sub
+    If Not pDisp Is Wb().Application Then Exit Sub
     OnPageReady
 End Sub
 

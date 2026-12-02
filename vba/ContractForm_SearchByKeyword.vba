@@ -8,6 +8,16 @@ Private Const PAGE_MODE As String = "search"
 Private pageReady As Boolean
 Private pendingTool As String      ' инструмент, запрошенный до загрузки страницы
 
+' Встроенный браузер формы - по имени, без раннего связывания: на компьютере, где элемент
+' WebBrowser (Shell.Explorer) не загружается, ссылка Me.WebBrowser1 давала ошибку компиляции
+' всего модуля ("Method or data member not found") и ломала и панель справа
+Private Function Wb() As Object
+    On Error Resume Next
+    Set Wb = Me.Controls("WebBrowser1").Object
+    If Wb Is Nothing Then Set Wb = Me.Controls("WebBrowser1")
+    Err.Clear
+End Function
+
 Private Sub UserForm_Initialize()
     Me.Caption = "ClauseBuddy"
     Utils.EnsureBrowserEmulation
@@ -19,7 +29,7 @@ Private Sub UserForm_Initialize()
 
     If Not Utils.GetRepository().IsReady() Then Exit Sub
     On Error Resume Next
-    Me.WebBrowser1.Navigate Utils.PageUrl(Utils.TEMPLATE_BROWSE)
+    Wb().Navigate Utils.PageUrl(Utils.TEMPLATE_BROWSE)
     If Err.Number <> 0 Then
         MsgBox "Не удалось загрузить шаблон: " & Utils.TemplatePath(Utils.TEMPLATE_BROWSE) & vbCrLf & Err.Description, vbCritical, "ClauseBuddy"
     End If
@@ -27,7 +37,7 @@ Private Sub UserForm_Initialize()
 End Sub
 
 Private Sub WebBrowser1_DocumentComplete(ByVal pDisp As Object, URL As Variant)
-    If Not pDisp Is Me.WebBrowser1.Application Then Exit Sub
+    If Not pDisp Is Wb().Application Then Exit Sub
     If pageReady Then Exit Sub
     pageReady = True
     RunScript "initLibrary('" & Utils.EscapeJsString(Utils.GetRepository().GetLibraryJson()) & "', '" & PAGE_MODE & "');"
@@ -54,7 +64,7 @@ End Sub
 
 Public Function PageValue(ByVal elementId As String) As String
     On Error Resume Next
-    PageValue = Me.WebBrowser1.Document.getElementById(elementId).Value
+    PageValue = Wb().Document.getElementById(elementId).Value
     Err.Clear
 End Function
 
@@ -76,8 +86,8 @@ End Sub
 
 Private Sub RunScript(ByVal js As String)
     On Error Resume Next
-    If Not Me.WebBrowser1.Document Is Nothing Then
-        Me.WebBrowser1.Document.parentWindow.execScript js, "JavaScript"
+    If Not Wb().Document Is Nothing Then
+        Wb().Document.parentWindow.execScript js, "JavaScript"
     End If
     If Err.Number <> 0 Then Debug.Print "ClauseBuddy JS: " & Err.Description
     Err.Clear
