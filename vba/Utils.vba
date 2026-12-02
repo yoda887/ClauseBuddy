@@ -7,6 +7,7 @@ Private insertFormCache As Object    ' окно вставки, которое �
 Public PaneEditor As Object          ' редактор, открытый в панели справа (ClauseBuddy Pane 1.2+)
 Private menuInstalled As Boolean     ' пункт контекстного меню уже поставлен в этом сеансе Word
 Private tickScheduled As Boolean     ' фоновая проверка (Application.OnTime) запланирована
+Private nextTickAt As Date           ' на когда запланирована
 Private tickCount As Long
 Private lastAreaTop As Single, lastAreaBottom As Single, lastAreaRight As Single
 ' Поля документа: результат последнего сбора (CollectFieldSpans)
@@ -838,6 +839,8 @@ Public Sub HandleLibraryCommand(ByVal command As String, ByVal argument As Strin
             If Not sender Is Nothing Then FrmExec sender, "updateBusy('Загрузка обновления…');"
             res = AddonUpdate.ApplyUpdate()
             If Not sender Is Nothing Then FrmExec sender, "updateResult('" & EscapeJsString(res) & "','{""none"":true}');"
+        Case "tick"                       ' раз в 5 секунд от панели справа
+            BackgroundTick
         Case "updatelater"
             AddonUpdate.Snooze argument
         Case "conflicts"
@@ -971,13 +974,15 @@ End Function
 ' ==========================================
 
 Public Sub StartBackgroundTick()
-    If tickScheduled Then Exit Sub
+    ' запланированный запуск мог не состояться (OnTime при старте Word теряется) - тогда планируем заново
+    If tickScheduled And Now < nextTickAt + TimeSerial(0, 0, 5) Then Exit Sub
     ScheduleTick
 End Sub
 
 Private Sub ScheduleTick()
     On Error GoTo Fail
-    Application.OnTime When:=Now + TimeSerial(0, 0, 1), Name:=TICK_MACRO
+    nextTickAt = Now + TimeSerial(0, 0, 1)
+    Application.OnTime When:=nextTickAt, Name:=TICK_MACRO
     tickScheduled = True
     Exit Sub
 Fail:

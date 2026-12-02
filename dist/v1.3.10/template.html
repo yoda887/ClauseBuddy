@@ -1,0 +1,1819 @@
+<!DOCTYPE html>
+<!-- saved from url=(0014)about:internet -->
+<html>
+<head>
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta charset="utf-8">
+<title>ClauseBuddy</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; border: 0; }
+body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 14px; color: #333; background: #fff; }
+button, input, select { font-family: inherit; font-size: 14px; }
+svg { vertical-align: middle; }
+
+/* ---------- Верхняя полоса ---------- */
+.topbar { background: #ebe8fb; padding: 7px 24px 7px 18px; white-space: nowrap; position: relative; }
+.topbar > * { vertical-align: middle; }
+.icon-btn { border: none; background: transparent; cursor: pointer; padding: 3px 5px; border-radius: 6px; color: #5b3fd1; }
+.icon-btn:hover { background: rgba(91,63,209,0.12); }
+.icon-btn[disabled] { color: #c4bde8; cursor: default; background: transparent; }
+.mode-title { color: #4a3bb5; font-size: 15px; font-weight: 600; margin-left: 8px; }
+.topbar-right { position: absolute; right: 20px; top: 6px; }
+.dropdown { display: none; position: absolute; z-index: 300; background: #fff; border: 1px solid #cfc8f2; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 14px rgba(0,0,0,0.15); padding: 3px 0; min-width: 180px; }
+.dropdown.open { display: block; }
+.dropdown a { display: block; padding: 6px 14px; color: #333; text-decoration: none; }
+.dropdown a:hover { background: #f1eefd; }
+.dropdown a.danger { color: #b91c1c; }
+.dropdown .sep { border-top: 1px solid #eee; margin: 3px 0; }
+
+/* ---------- Строка поиска ---------- */
+.bar { padding: 10px 24px 4px 24px; white-space: nowrap; }
+.bar > * { vertical-align: middle; }
+.qwrap { position: relative; }
+.qicon { position: absolute; left: 10px; top: 8px; }
+.qclear { position: absolute; right: 6px; top: 4px; border: none; background: transparent; color: #999; font-size: 17px; cursor: pointer; padding: 0 5px; display: none; border-radius: 6px; }
+.qclear:hover { color: #333; background: #f1eefd; }
+.search-input { width: 100%; padding: 6px 28px 6px 31px; border: 1px solid #cdd5df; border-radius: 8px; color: #333; }
+.search-input:focus { outline: none; border-color: #4fb3c8; box-shadow: 0 0 0 1px #4fb3c8; }
+.bar-table { width: 100%; border-collapse: collapse; }
+.bar-table td { padding: 0; vertical-align: middle; }
+select { -webkit-appearance: none; -moz-appearance: none; appearance: none; background: #fff url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPScxMCcgaGVpZ2h0PSc2JyB2aWV3Qm94PScwIDAgMTAgNic+PHBhdGggZD0nTTEgMWw0IDQgNC00JyBmaWxsPSdub25lJyBzdHJva2U9JyM1YjNmZDEnIHN0cm9rZS13aWR0aD0nMS42JyBzdHJva2UtbGluZWNhcD0ncm91bmQnIHN0cm9rZS1saW5lam9pbj0ncm91bmQnLz48L3N2Zz4=') no-repeat right 8px center; background-size: 10px 6px; padding-right: 24px !important; cursor: pointer; }
+select::-ms-expand { display: none; }
+.lang-select { margin-left: 6px; padding: 5px 8px; border: 1px solid #cdd5df; border-radius: 8px; color: #333; }
+.pane-btn { margin-left: 4px; }
+.pane-btn.active { background: #dbeafe; }
+.sub { overflow: hidden; padding: 2px 24px 6px 24px; color: #777; white-space: nowrap; font-size: 13.5px; }
+.sub > * { vertical-align: middle; }
+.sub-right { float: right; }
+.sub-right label { cursor: pointer; margin-left: 10px; }
+.sub-right > * { vertical-align: middle; }
+.lang-select.in-sub { padding-top: 2px; padding-bottom: 2px; font-size: 13px; }
+.scope-select { border: 1px solid #ddd; border-radius: 6px; padding: 2px 4px; font-size: 13px; color: #555; margin-left: 8px; }
+.crumb { color: #4a3bb5; font-weight: 600; }
+
+/* ---------- Дерево папок ---------- */
+#header { overflow: hidden; }   /* нижний отступ дерева входит в высоту шапки */
+.tree-box { clear: both; position: relative; margin: 0 0 20px 24px; border: 1px solid #b9dbe9; border-radius: 10px; height: 230px; overflow: hidden; display: none; }
+.tree-box .cview { padding: 4px 18px 4px 0; }
+.tree-box.show { display: block; }
+.tree ul { list-style: none; margin: 0; padding: 0 0 0 16px; border-left: 1px dotted #d4d4d4; margin-left: 8px; }
+.tree > ul { border-left: none; margin-left: 0; padding-left: 4px; }
+.tree li { margin: 0; padding: 0; }
+.tnode { display: block; padding: 3px 26px 3px 4px; cursor: pointer; color: #555; border-radius: 6px; position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tnode:hover { background: #eef5fa; }
+.tnode.sel { background: #1f6fbf; color: #fff; }
+.tnode.drop-target, .tnode.sel.drop-target { background: #dcfce7; color: #14532d; box-shadow: inset 0 0 0 1px #16a34a; }
+.card-head { cursor: grab; }
+.drag-ghost { position: fixed; z-index: 9999; max-width: 260px; padding: 5px 11px; border-radius: 8px; background: #ebe8fb; border: 1px solid #c9c0f3;
+  color: #4a3bb5; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 3px 10px rgba(0,0,0,0.18); }
+.drag-ghost .dg-hint { display: block; font-weight: normal; font-size: 11.5px; color: #777; }
+body.dragging, body.dragging * { cursor: move !important; }
+.ttoggle { display: inline-block; width: 14px; color: #777; font-size: 11px; }
+.tnode.sel .ttoggle { color: #fff; }
+.tcount { color: #9aa; font-size: 12px; margin-left: 4px; }
+.tnode.sel .tcount { color: #d6e6f7; }
+.tadd { display: none; position: absolute; right: 6px; top: 2px; font-weight: bold; color: #fff; }
+.tnode.sel .tadd { display: inline; }
+
+/* ---------- Результаты + панель фильтров ---------- */
+.results-scroll { position: absolute; left: 0; right: 24px; bottom: 0; top: 0; overflow: hidden; }
+.results-scroll > .cview { padding: 11px 18px 12px 24px; }
+.pane-scroll { position: absolute; right: 24px; bottom: 0; top: 0; width: 210px; overflow: hidden; }
+.pane-scroll > .cview { padding: 11px 18px 12px 10px; }
+
+/* Свой тонкий скролл-бар (как в эталоне): родная полоса уходит за край, сверху рисуется своя */
+.cview { position: absolute; top: 0; bottom: 0; left: 0; right: 0; overflow-x: hidden; overflow-y: scroll; }
+.cbar { position: absolute; top: 4px; bottom: 4px; right: 2px; width: 8px; border-radius: 4px; display: none; z-index: 50; }
+.cbar.on { display: block; }
+.cbar:hover { background: #f1eefd; }
+.cthumb { position: absolute; left: 1px; right: 1px; top: 0; min-height: 24px; border-radius: 3px; background: #cdc6ec; cursor: default; }
+.cbar:hover .cthumb, .cthumb.drag { left: 0; right: 0; border-radius: 4px; background: #a99fdc; }
+.more-cards { display: block; margin: 0 0 16px 0; padding: 9px; text-align: center; border: 1px dashed #cfc8f2; border-radius: 10px; color: #4a3bb5; text-decoration: none; }
+.more-cards:hover { background: #f7f6fd; }
+.tools-btn { border: 1px solid #c9c0f3; background: #fff; color: #4a3bb5; border-radius: 8px; padding: 3px 10px; cursor: pointer; font-size: 13px; margin-right: 8px; vertical-align: middle; }
+.tools-btn:hover { background: #f7f6fd; }
+.chev-d { display: inline-block; width: 5px; height: 5px; margin: 0 1px 3px 5px; border-right: 1.5px solid #4a3bb5; border-bottom: 1.5px solid #4a3bb5; transform: rotate(45deg); vertical-align: middle; }
+.tools-menu { right: 70px; top: 34px; min-width: 280px; }
+.tools-menu a b { display: block; font-weight: 600; color: #333; }
+.tools-menu a span { display: block; font-size: 12px; color: #888; }
+.tool-head { display: none; background: #f7f6fd; border-bottom: 1px solid #e4e0f8; padding: 8px 40px 8px 24px; position: relative; }
+.tool-head.show { display: block; }
+#toolTitle { font-weight: 600; color: #4a3bb5; }
+.tool-sub { display: block; color: #777; font-size: 12.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tool-close { position: absolute; right: 14px; top: 7px; border: none; background: transparent; font-size: 18px; color: #888; cursor: pointer; border-radius: 6px; padding: 0 6px; }
+.tool-close:hover { background: #ebe8fb; color: #333; }
+.toast { display: none; position: fixed; left: 24px; right: 24px; bottom: 16px; z-index: 9000; background: #333; color: #fff; padding: 9px 14px; border-radius: 8px; font-size: 13px; box-shadow: 0 3px 12px rgba(0,0,0,0.25); }
+.toast.show { display: block; }
+.sim-badge { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 10px; font-size: 12px; font-weight: 600; color: #fff; background: #94a3b8; vertical-align: 1px; }
+.sim-badge.hi { background: #16a34a; } .sim-badge.mid { background: #d97706; }
+/* выбор карточек */
+.bulk-bar { display: none; margin: 0 24px 10px 24px; background: #eef6ff; border: 1px solid #bcd3ea; border-radius: 10px; padding: 7px 10px; font-size: 13px; }
+.bulk-bar.show { display: block; }
+.bulk-count { font-weight: 600; color: #1f4f9f; margin-right: 6px; }
+.bulk-bar a { color: #1f6fbf; }
+.bulk-actions { float: right; }
+.bulk-actions button { border: 1px solid #bcd3ea; background: #fff; border-radius: 6px; padding: 2px 9px; margin-left: 4px; cursor: pointer; font-size: 12.5px; color: #333; }
+.bulk-actions button.danger { color: #b91c1c; border-color: #f3c0c0; }
+.bulk-actions button.done { background: #1f6fbf; border-color: #1f6fbf; color: #fff; }
+.bulk-attr { display: none; clear: both; padding-top: 7px; }
+.bulk-attr.show { display: block; }
+.bulk-attr select, .bulk-attr input { border: 1px solid #cdd5df; border-radius: 6px; padding: 2px 6px; margin-right: 6px; font-size: 12.5px; }
+.bulk-hint { display: none; clear: both; padding-top: 6px; color: #b45309; }
+.bulk-hint.show { display: block; }
+.card-check { display: none; margin: 0 8px 0 0; vertical-align: -2px; cursor: pointer; }
+body.bulk .card-check { display: inline; }
+body.bulk .card-wrap.picked .card { box-shadow: 0 0 0 2px #1f6fbf; }
+body.bulk .card-head { cursor: pointer; }
+/* инструменты */
+.tview { padding-right: 2px; }
+.tsum { margin: 2px 0 12px 0; color: #555; }
+.tsum b { color: #333; }
+.tbtn { border: 1px solid #c9c0f3; background: #fff; color: #4a3bb5; border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 12.5px; margin: 0 6px 6px 0; }
+.tbtn:hover { background: #f7f6fd; }
+.tbtn.primary { background: #16a34a; border-color: #16a34a; color: #fff; }
+.tbtn.warn { color: #b45309; border-color: #f2d7a6; }
+/* облачная база */
+.cloud-chip { display: none; border: 1px solid #d9d3f5; background: #fff; border-radius: 12px; padding: 2px 9px; font-size: 12px; color: #4a3bb5; cursor: pointer; margin-right: 6px; vertical-align: middle; white-space: nowrap; }
+.cloud-chip.show { display: inline-block; }
+.cloud-chip.warn { border-color: #f2d7a6; color: #92400e; background: #fffbeb; }
+.cloud-chip.bad { border-color: #f5c2c0; color: #b42318; background: #fff5f5; }
+.cform { max-width: 560px; }
+/* Обновление ClauseBuddy: полоса под верхней строкой */
+.upd-bar { display: none; background: #fff8e1; border-bottom: 1px solid #f0dc9c; padding: 7px 24px 7px 18px; font-size: 13px; color: #5a4300; white-space: normal; }
+.upd-bar .upd-sub { color: #8a7440; margin-left: 4px; }
+.upd-bar .tbtn { margin: 0 0 0 8px; padding: 2px 10px; }
+.upd-bar .tbtn.primary { background: #5b3fd1; border-color: #5b3fd1; color: #fff; }
+.upd-bar .upd-notes { margin-top: 6px; white-space: pre-wrap; color: #4b3d10; line-height: 18px; }
+.upd-bar .upd-msg { margin-top: 4px; white-space: pre-wrap; line-height: 18px; }
+.upd-bar .upd-x { float: right; cursor: pointer; color: #8a7440; font-size: 16px; line-height: 16px; margin-left: 10px; }
+
+.cform .crow { margin-bottom: 9px; }
+.cform label.cl { display: block; color: #555; font-size: 12.5px; margin-bottom: 3px; }
+.cform input[type=text], .cform input[type=password] { width: 100%; box-sizing: border-box; border: 1px solid #cdd5df; border-radius: 6px; padding: 5px 8px; font-size: 13.5px; font-family: inherit; }
+.cform .cradio { margin-right: 14px; }
+.cmsg { margin: 4px 0 12px 0; padding: 7px 11px; border-radius: 8px; background: #f7f6fd; border: 1px solid #e4e0f8; color: #333; }
+.cmsg.bad { background: #fff5f5; border-color: #f5c2c0; color: #b42318; }
+.cnote { color: #888; font-size: 12.5px; margin: 4px 0 10px 0; line-height: 18px; }
+.titem { border: 1px solid #e0dcf6; border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; background: #fff; }
+.titem .tname { font-weight: 600; color: #4a3bb5; cursor: pointer; }
+.titem .tname:hover { text-decoration: underline; }
+.titem .tmeta { color: #888; font-size: 12.5px; margin: 2px 0 6px 0; }
+.tstat { display: inline-block; border-radius: 10px; padding: 0 8px; font-size: 12px; margin-right: 5px; }
+.tstat.ok { background: #dcfce7; color: #14532d; } .tstat.ed { background: #fef3c7; color: #78350f; }
+.tstat.old { background: #dbeafe; color: #1e3a8a; } .tstat.del { background: #fee2e2; color: #7f1d1d; }
+.diff { display: none; margin-top: 8px; padding: 8px 10px; background: #fafafa; border-radius: 8px; line-height: 1.6; font-size: 13px; }
+.diff.show { display: block; }
+.diff del { background: #fee2e2; color: #991b1b; text-decoration: line-through; }
+.diff ins { background: #dcfce7; color: #14532d; text-decoration: none; }
+.diff .dl { color: #888; font-size: 12px; display: block; margin-bottom: 4px; }
+.frow { border: 1px solid #e0dcf6; border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; background: #fff; }
+.frow.empty { border-left: 3px solid #f59e0b; } .frow.filled { border-left: 3px solid #16a34a; } .frow.free { border-left: 3px solid #cbd5e1; }
+.frow .flab { color: #555; font-size: 12.5px; margin-bottom: 4px; }
+.frow .flab a { color: #1f6fbf; margin-left: 6px; font-size: 12px; }
+.frow .fin { width: 100%; box-sizing: border-box; border: 1px solid #d1d5db; border-radius: 8px; padding: 5px 9px; background: #fffde7; font-size: 13.5px; }
+.frow .fin:focus { outline: none; border-color: #5b3fd1; background: #fff; }
+.frow .fopts { margin-top: 5px; }
+.frow .fopts a { display: inline-block; border: 1px solid #c9c0f3; border-radius: 10px; padding: 0 8px; margin: 0 4px 4px 0; font-size: 12px; color: #4a3bb5; text-decoration: none; }
+.fsec { color: #777; font-size: 11.5px; text-transform: uppercase; letter-spacing: .4px; margin: 14px 0 6px 0; }
+.rsec { margin-bottom: 14px; }
+.rsec h4 { margin: 0 0 6px 0; font-size: 13.5px; color: #333; }
+.rsec h4 .rc { color: #888; font-weight: normal; margin-left: 4px; }
+.ritem { padding: 5px 10px; border-radius: 8px; background: #fff; border: 1px solid #eceaf8; margin-bottom: 5px; }
+.ritem a { color: #4a3bb5; font-weight: 600; text-decoration: none; cursor: pointer; }
+.ritem a:hover { text-decoration: underline; }
+.ritem .rd { color: #666; font-size: 12.5px; }
+.rok { color: #16a34a; }
+.empty { color: #888; padding: 20px 4px; font-size: 15px; }
+
+/* Карточка (вид оригинального ClauseBuddy) */
+.card-wrap { position: relative; margin-bottom: 22px; }
+.add-button { position: absolute; top: -8px; left: -8px; width: 20px; height: 20px; display: block; cursor: pointer; z-index: 100; text-decoration: none; line-height: 0; }
+.add-button svg { width: 20px; height: 20px; }
+.add-button .ab-c { stroke: #5b3fd1; }
+.add-button:hover .ab-c { stroke: #3a2596; stroke-width: 2; }
+.action-button { background-color: transparent; background-repeat: no-repeat; background-position: center center; background-size: 16px 16px;
+    width: 24px; height: 24px; display: inline-block; color: transparent; font-size: 0; padding: 0; text-decoration: none; border: none; vertical-align: middle; cursor: pointer; }
+.action-button:hover { opacity: 0.5; }
+.option-button { background-image: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAAXNSR0IArs4c6QAAAHJJREFUSEtjZKAxYKSx+QyjFhAM4dEgGiRBZDXnmg4T899DMOf8+8tsdyxF6wqMT4k8OJJt5l9+x8DAIIDk3w9HEnWFYHxK5NEtAPH/MzAw4LKAZHn6+ICSMAYFIz79oxltkGQ0gs6gQMFoJBMMvKEfRABISWAZZ82fmgAAAABJRU5ErkJggg=='); }
+.edit-button { background-image: url('data:image/gif;base64,R0lGODlhGAAYAIcAAAAAADyf0wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQFAgAAACwAAAAAGAAYAAAIdAABCBxIsKDBgwgTFgzAsGHDgwwNOpwo8SHBiAoBPMQokCNCixoDDPRYcSNHkhcjUhwpEuJJkihDtpRZsSTLmSkXvsSZ86bKmB1nmgQZsmfRoDw9vkRak6XPmEqFOvyIEyhVoxmDppzItevWrmCtZh1LVmBAADs='); }
+.card { border: 1px solid #ddd8f7; border-radius: 10px; background: #fff; box-shadow: 0 1px 3px rgba(80,60,180,0.08); }
+.card-head { background: #ebe8fb; border-radius: 9px 9px 0 0; padding: 10px 40px 10px 14px; color: #5b3fd1; font-weight: 600; font-size: 14.5px; position: relative; }
+.card-head .option-button { position: absolute; right: 8px; top: 6px; }
+.card-menu { right: 8px; top: 34px; }
+.card-path { padding: 10px 14px 2px 14px; color: #888; font-size: 13.5px; }
+.card-desc { margin: 10px 50px 2px 34px; padding: 7px 11px; background: #f7f7f9; border: 1px solid #e6e6ea; border-radius: 8px; color: #444; font-size: 12.5px; line-height: 18px; word-wrap: break-word; }
+.chips { padding: 8px 14px 0 14px; }
+.chip { display: inline-block; border: 1px solid #bcd3ea; border-radius: 10px; padding: 3px 9px; margin: 0 6px 6px 0; color: #444; font-size: 13.5px; background: #fff; }
+.stars { color: #f59e0b; letter-spacing: 1px; margin-left: 5px; }
+.yes { color: #333; margin-left: 5px; }
+.no { color: #777; margin-left: 5px; }
+.card-main { position: relative; padding: 8px 44px 12px 14px; }
+.card-title { font-weight: bold; color: #333; margin: 4px 0 6px 0; }
+.card-tools { position: absolute; right: 8px; top: 6px; width: 24px; }
+.card-tools .action-button { display: block; margin-bottom: 4px; }
+.cmp-button { border-radius: 6px; line-height: 0; }
+.cmp-button svg { width: 18px; height: 18px; margin: 3px; }
+.cmp-button .cb { stroke: #3c9fd3; }
+.cmp-button.active { background: #dcf5e7; opacity: 1; }
+.cmp-button.active .cb { stroke: #16a05a; }
+.cmp-bar { padding: 2px 0 8px 0; font-size: 13.5px; color: #666; }
+.cmp-bar a { color: #2f7fd0; text-decoration: none; cursor: pointer; margin-right: 12px; }
+.cmp-bar a:hover { text-decoration: underline; }
+.cmp-bar .cx { display: inline-block; width: 13px; height: 13px; line-height: 12px; text-align: center; border: 1.4px solid #2f7fd0; border-radius: 50%; font-size: 10px; margin-right: 5px; vertical-align: -1px; }
+.cmp-legend { display: block; margin-top: 5px; }
+.cmp-legend span { padding: 0 4px; border-radius: 3px; margin-right: 6px; font-size: 12px; }
+.cmp-body { color: #333; line-height: 22px; font-size: 14px; }
+.cmp-body .cmp-p { padding-bottom: 4px; }
+.cmp-body .cmp-t { font-weight: bold; padding-bottom: 6px; }
+.cmp-body ins, .cmp-legend .li { background: #3ecf8e; color: #fff; text-decoration: none; border-radius: 2px; padding: 1px 2px; }
+.cmp-body del, .cmp-legend .ld { background: #e5484d; color: #fff; text-decoration: none; border-radius: 2px; padding: 1px 2px; }
+.cmp-same { color: #16a05a; font-weight: bold; }
+.card-body { color: #333; line-height: 22px; font-size: 14px; padding-left: 14px; position: relative; }
+.card-body.collapsed { max-height: 176px; overflow: hidden; }
+.card-body.collapsed:after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 36px; background: linear-gradient(rgba(255,255,255,0), #fff); }
+.card-more { display: block; padding: 0 14px 10px 28px; color: #5b3fd1; font-size: 13px; cursor: pointer; text-decoration: none; }
+.card-more:hover { text-decoration: underline; }
+.no-en { font-size: 11px; font-weight: normal; color: #b45309; background: #fef3c7; border-radius: 3px; padding: 0 4px; margin-left: 6px; }
+
+.card-line { margin-bottom: 0; padding-bottom: 4px; }
+.card-lvl-1 { padding-left: 0; }
+.card-lvl-2 { padding-left: 22px; }
+.card-lvl-3 { padding-left: 44px; }
+.card-lvl-4 { padding-left: 66px; }
+.card-table { border-collapse: collapse; width: 100%; margin: 4px 0 8px 0; font-size: 13.5px; line-height: 19px; table-layout: fixed; }
+.card-table td { border: 1px solid #d9d9e0; padding: 4px 7px; vertical-align: top; word-wrap: break-word; }
+.card-num-prefix { font-weight: bold; margin-right: 5px; }
+.card-bullet-prefix { margin-right: 6px; }
+.card-placeholder { background: #fff59d; padding: 0 3px; border-radius: 2px; }
+.card-ref { background: #f472b6; color: #fff; padding: 0 3px; border-radius: 2px; }
+.hit { background: #b9efe7; border-radius: 2px; }
+
+/* Панель фильтров */
+.fgroup { background: #f4f6fa; border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; }
+.fgroup-title { font-weight: 600; color: #555; margin-bottom: 6px; position: relative; padding-right: 16px; }
+.fgroup.active .fgroup-title { color: #1f4f9f; }
+.fclear { position: absolute; right: 0; top: -1px; cursor: pointer; color: #1f4f9f; font-weight: bold; }
+.fopt { display: block; padding: 2px 0; color: #555; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fopt input { margin: 0 6px 0 0; vertical-align: middle; }
+.fopt .stars { margin-left: 0; }
+.fcount { color: #aaa; font-size: 12px; margin-left: 3px; }
+</style>
+
+<script type="text/javascript" src="clause-parser.js"></script>
+<script type="text/javascript">
+// ======================= Данные и состояние =======================
+var lib = { folders: [], clauses: [], defs: [] };
+var folderById = {}, childFolders = {}, defByName = {}, clauseById = {};
+var state = { mode: 'search', q: '', folder: '', scope: 'all', lang: 'uk', filters: {}, showFolders: false, expandAll: false, tool: '', similar: '' };
+var paneVisible = (document.documentElement.clientWidth || 0) >= 700;
+var historyStack = [], historyIdx = -1, suppressHistory = false;
+var expanded = {};        // раскрытые узлы дерева
+var queryTimer = null, renderTimer = null;
+var treeKey = '', filterKey = '';
+
+
+var ICON_CMP = '<svg viewBox="0 0 20 20" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect class="cb" x="2.5" y="3" width="6" height="14" rx="1.5"/><rect class="cb" x="11.5" y="3" width="6" height="14" rx="1.5"/><path class="cb" d="M4.5 7h2M4.5 10h2M4.5 13h2M13.5 7h2M13.5 10h2"/></svg>';
+var ICON_ADD = '<svg viewBox="0 0 20 20"><circle class="ab-c" cx="10" cy="10" r="8.6" fill="none" stroke-width="1.6"/><path class="ab-c" d="M10 6v8M6 10h8" fill="none" stroke-width="1.6" stroke-linecap="round"/></svg>';
+function $(id) { return document.getElementById(id); }
+function callVBA(command, arg) {
+    try { setTimeout(function () { if (!cbSend(command, arg)) window.location.href = 'vba:' + command + ':' + arg; }, 1); } catch (e) {}
+}
+
+// ======================= Вызывается из VBA =======================
+function initLibrary(json, mode) {
+    initScrollers();
+    // состояние облачной базы (панель справа получает его только по запросу)
+    setTimeout(function () { if (cloudStatus.mode === 'file' && !$('cloudChip').className.match(/show/)) callVBA('cloudstatus', '1'); }, 800);
+    // панель справа: фоновая синхронизация и проверка обновлений (Application.OnTime в Word не срабатывает)
+    if (!window.cbTickTimer) window.cbTickTimer = setInterval(function () { cbSend('tick', ''); }, 5000);
+    // есть ли обновление ClauseBuddy (полоса сверху)
+    setTimeout(function () { callVBA('updatestatus', '1'); }, 2500);
+    state.mode = (mode === 'browse') ? 'browse' : 'search';
+    state.showFolders = (state.mode === 'browse');
+    setupMode();
+    setLibrary(json);
+    pushHistory();
+    renderAll();
+    if (state.mode === 'search') { try { $('q').focus(); } catch (e) {} }
+}
+
+// Обновление после изменений в базе: состояние окна сохраняется
+function updateLibrary(json) {
+    renderKeepScroll = true;
+    setLibrary(json);
+    simCache = { text: '', list: null };
+    reportData = null;
+    pruneBulk();
+    if (state.folder && !folderById[state.folder]) state.folder = '';
+    renderAll();
+}
+
+function setFilterPanelVisibility(show) { paneVisible = !!show; renderAll(); }
+
+function setLibrary(json) {
+    try { lib = parseJson(json); } catch (e) { lib = { folders: [], clauses: [], defs: [] }; }
+    folderById = {}; childFolders = {}; defByName = {}; clauseById = {};
+    for (var i = 0; i < lib.folders.length; i++) {
+        var f = lib.folders[i];
+        folderById[f.id] = f;
+        (childFolders[f.parent || ''] = childFolders[f.parent || ''] || []).push(f);
+    }
+    for (var d = 0; d < lib.defs.length; d++) defByName[lib.defs[d].name] = lib.defs[d];
+    // первый уровень дерева раскрыт по умолчанию
+    var top = childFolders[''] || [];
+    for (var t = 0; t < top.length; t++) if (expanded[top[t].id] === undefined) expanded[top[t].id] = true;
+    for (var c = 0; c < lib.clauses.length; c++) {
+        var cl = lib.clauses[c];
+        clauseById[cl.id] = cl;
+        cl._attrs = {};
+        for (var a = 0; a < (cl.attrs || []).length; a++) cl._attrs[cl.attrs[a].n] = cl.attrs[a].v;
+        // текст для поиска приводится к нижнему регистру (е=ё) один раз, а не на каждое нажатие
+        cl._h = {
+            name: cbFold([cl.name, cl.titleRu, cl.titleEn, cl.keywords].join(' \n ')),
+            text: cbFold([cl.contentRu, cl.contentEn].join(' \n ')),
+            all: cbFold([cl.name, cl.titleRu, cl.titleEn, cl.contentRu, cl.contentEn, cl.keywords, cl.description].join(' \n '))
+        };
+        cl._body = {};      // готовый HTML текста по языкам
+    }
+    treeKey = ''; filterKey = '';
+}
+
+// ======================= Поиск =======================
+// Запрос: слова (все обязательны), "фраза в кавычках", -исключение; е = ё, без учёта регистра
+function parseQuery(q) {
+    var res = { words: [], phrases: [], excludes: [] };
+    var s = cbFold(q).replace(/"([^"]+)"/g, function (m, p) { if (p.trim()) res.phrases.push(p.trim()); return ' '; });
+    var parts = s.split(/\s+/);
+    for (var i = 0; i < parts.length; i++) {
+        var w = parts[i].replace(/"/g, '');
+        if (!w) continue;
+        if (w.charAt(0) === '-' && w.length > 1) res.excludes.push(w.substring(1)); else res.words.push(w);
+    }
+    return res;
+}
+
+function haystack(c) {
+    return c._h ? (c._h[state.scope] || c._h.all) : '';
+}
+
+function inFolder(c, folderId) {
+    var f = folderById[c.folderId];
+    while (f) {
+        if (f.id === folderId) return true;
+        f = folderById[f.parent];
+    }
+    return false;
+}
+
+// Пункты до фильтров по атрибутам (по запросу и папке)
+function baseResults() {
+    if (state.similar) return similarResults();
+    var q = parseQuery(state.q), out = [];
+    var hasQuery = q.words.length || q.phrases.length;
+    if (state.mode === 'search' && !hasQuery && !state.folder) return null;          // нечего искать
+    if (state.mode === 'browse' && !state.folder && !hasQuery) return null;
+    for (var i = 0; i < lib.clauses.length; i++) {
+        var c = lib.clauses[i];
+        if (state.folder && !inFolder(c, state.folder)) continue;
+        if (hasQuery || q.excludes.length) {
+            var h = haystack(c), ok = true, k;
+            for (k = 0; k < q.words.length && ok; k++) if (h.indexOf(q.words[k]) < 0) ok = false;
+            for (k = 0; k < q.phrases.length && ok; k++) if (h.indexOf(q.phrases[k]) < 0) ok = false;
+            for (k = 0; k < q.excludes.length && ok; k++) if (h.indexOf(q.excludes[k]) >= 0) ok = false;
+            if (!ok) continue;
+        }
+        out.push(c);
+    }
+    return out;
+}
+
+function passesFilters(c) {
+    for (var name in state.filters) {
+        if (!state.filters.hasOwnProperty(name)) continue;
+        var sel = state.filters[name], any = false, active = false;
+        for (var v in sel) {
+            if (!sel.hasOwnProperty(v) || !sel[v]) continue;
+            active = true;
+            if (name === '__fav' ? (c.isFavorite === '1') : (c._attrs[name] === v)) any = true;
+        }
+        if (active && !any) return false;
+    }
+    return true;
+}
+
+// ======================= Отрисовка =======================
+// Окно открывается сразу в своём режиме: в просмотре нет строки поиска
+function setupMode() {
+    var browse = state.mode === 'browse';
+    setText($('modeLabel'), browse ? 'Просмотр папок' : 'Поиск');
+    $('qCell').style.display = browse ? 'none' : '';
+    $('scopeSel').style.display = browse ? 'none' : '';
+    $('showFoldersLbl').style.display = browse ? 'none' : '';
+    if (browse) {
+        state.q = '';
+        // строки поиска нет: язык и фильтры - в строке со счётчиком
+        var right = $('subRight');
+        right.insertBefore($('paneBtn'), right.firstChild);
+        right.insertBefore($('langSel'), right.firstChild);
+        $('bar').style.display = 'none';
+        addClass($('langSel'), 'in-sub');
+    }
+}
+
+// Шапка и дерево папок неподвижны, прокручиваются только карточки
+// ----- Свой скролл-бар -----
+var nativeBarWidth = -1, scrollers = [];
+function measureNativeBar() {
+    var d = document.createElement('div');
+    d.style.cssText = 'position:absolute;top:-200px;width:100px;height:100px;overflow:scroll;';
+    document.body.appendChild(d);
+    var w = d.offsetWidth - d.clientWidth;
+    document.body.removeChild(d);
+    return w;
+}
+function makeScroller(frameId) {
+    var frame = $(frameId), view = frame.firstChild;
+    while (view && !(view.nodeType === 1 && hasClass(view, 'cview'))) view = view.nextSibling;
+    var bar = document.createElement('div'), thumb = document.createElement('div');
+    bar.className = 'cbar'; thumb.className = 'cthumb';
+    bar.appendChild(thumb); frame.appendChild(bar);
+    if (nativeBarWidth < 0) nativeBarWidth = measureNativeBar();
+    view.style.right = (-nativeBarWidth) + 'px';
+    var sc = { frame: frame, view: view, bar: bar, thumb: thumb, drag: null };
+    sc.update = function () {
+        var ch = view.clientHeight, sh = view.scrollHeight;
+        var on = sh > ch + 1 && frame.offsetHeight > 0;
+        toggleClass(bar, 'on', on);
+        if (!on) return;
+        var trackH = bar.clientHeight;
+        var th = Math.max(24, Math.round(trackH * ch / sh));
+        var top = Math.round((trackH - th) * view.scrollTop / (sh - ch));
+        thumb.style.height = th + 'px';
+        thumb.style.top = top + 'px';
+    };
+    addEvent(view, 'scroll', sc.update);
+    addEvent(thumb, 'mousedown', function (e) {
+        var ev = e || window.event;
+        sc.drag = { y: ev.clientY, top: view.scrollTop };
+        addClass(thumb, 'drag');
+        if (ev.preventDefault) ev.preventDefault();
+        stop(ev);
+        return false;
+    });
+    addEvent(bar, 'mousedown', function (e) {        // щелчок по дорожке - на страницу
+        var ev = e || window.event, t = ev.target || ev.srcElement;
+        if (t === thumb) return;
+        var r = thumb.getBoundingClientRect();
+        view.scrollTop += (ev.clientY < r.top ? -1 : 1) * (view.clientHeight - 40);
+    });
+    addEvent(bar, 'wheel', function (e) { view.scrollTop += e.deltaY * (e.deltaMode === 1 ? 20 : 1); if (e.preventDefault) e.preventDefault(); });
+    scrollers.push(sc);
+    return sc;
+}
+addEvent(document, 'mousemove', function (e) {
+    var ev = e || window.event;
+    for (var i = 0; i < scrollers.length; i++) {
+        var sc = scrollers[i];
+        if (!sc.drag) continue;
+        var ch = sc.view.clientHeight, sh = sc.view.scrollHeight, trackH = sc.bar.clientHeight, th = sc.thumb.offsetHeight;
+        if (trackH - th <= 0) continue;
+        sc.view.scrollTop = sc.drag.top + (ev.clientY - sc.drag.y) * (sh - ch) / (trackH - th);
+        if (ev.preventDefault) ev.preventDefault();
+    }
+});
+addEvent(document, 'mouseup', function () {
+    for (var i = 0; i < scrollers.length; i++) { scrollers[i].drag = null; removeClass(scrollers[i].thumb, 'drag'); }
+});
+function refreshScrollers() { for (var i = 0; i < scrollers.length; i++) scrollers[i].update(); }
+function initScrollers() {
+    if (scrollers.length) return;
+    makeScroller('resultsScroll'); makeScroller('treeBox'); makeScroller('paneScroll');
+}
+
+function layout() {
+    var top = $('header').offsetHeight;
+    var paneOn = $('paneScroll').style.display !== 'none';
+    var GUTTER = 24;
+    var right = GUTTER + (paneOn ? $('paneScroll').offsetWidth : 0);
+    $('resultsScroll').style.top = top + 'px';
+    $('resultsScroll').style.right = right + 'px';
+    $('paneScroll').style.top = top + 'px';
+    $('paneScroll').style.right = GUTTER + 'px';
+    $('treeBox').style.marginRight = GUTTER + 'px';   // панель фильтров - ниже дерева и его не сжимает
+}
+addEvent(window, 'resize', function () { treeHeight(); layout(); refreshScrollers(); });
+function treeHeight() {}   // высота дерева постоянная (CSS)
+
+function renderAll() {
+    if (renderToolChrome()) return;          // открыт инструмент (поля, проверка, отчёт)
+    if ($('q').value !== state.q) $('q').value = state.q;
+    $('qClear').style.display = state.q ? 'block' : 'none';
+    $('langSel').value = state.lang;
+    $('scopeSel').value = state.scope;
+    $('showFolders').checked = state.showFolders;
+    toggleClass($('treeBox'), 'show', state.showFolders);
+    toggleClass($('paneBtn'), 'active', paneVisible);
+    $('btnBack').disabled = historyIdx <= 0;
+    $('btnFwd').disabled = historyIdx >= historyStack.length - 1;
+
+    var base = baseResults();
+    var list = [];
+    if (base) for (var i = 0; i < base.length; i++) if (passesFilters(base[i])) list.push(base[i]);
+
+    var crumb = (state.folder && state.mode === 'search') ? folderPath(state.folder) : '';
+    $('crumbRow').style.display = crumb ? '' : 'none';
+    $('crumb').innerHTML = crumb ? '&#128193; ' + escapeHtml(crumb) : '';
+    setText($('count'), base ? ((state.similar ? 'Похожих: ' : state.mode === 'browse' ? 'Пунктов: ' : 'Найдено: ') + list.length + (list.length !== base.length ? ' из ' + base.length : '')) : '');
+
+    var ids = '';
+    if (base) for (var b = 0; b < base.length; b++) ids += base[b].id + ',';
+    var tk = ids + '|' + state.folder + '|' + state.mode + '|' + serialize(expanded) + '|' + (parseQuery(state.q).words.length > 0);
+    if (tk !== treeKey) { treeKey = tk; renderTree(base); }
+    var fk = ids + '|' + serialize(state.filters);
+    if (fk !== filterKey) { filterKey = fk; renderFilters(base || []); }
+    var oldTop = $('resultsView').scrollTop;
+    renderCards(list, base === null);
+    $('paneScroll').style.display = paneVisible && base && base.length ? '' : 'none';
+    treeHeight();
+    layout();
+    $('resultsView').scrollTop = renderKeepScroll ? oldTop : 0;
+    refreshScrollers();
+    renderKeepScroll = false;
+}
+var renderKeepScroll = false;
+
+function folderPath(id) {
+    var names = [], f = folderById[id];
+    while (f) { names.unshift(f.name); f = folderById[f.parent]; }
+    return names.join(' » ');
+}
+
+function renderCards(list, nothingAsked) {
+    var box = $('clauseInjectPoint');
+    if (nothingAsked) {
+        box.innerHTML = "<div class='empty'>" + (state.mode === 'search' ? 'Введите текст для поиска или выберите папку.' : 'Выберите папку в дереве.') + "</div>";
+        return;
+    }
+    if (!list.length) { box.innerHTML = "<div class='empty'>Ничего не найдено.</div>"; return; }
+    shownList = list;
+    shownCount = 0;
+    box.innerHTML = '';
+    appendCards();
+}
+
+// Карточки выводятся порциями: первые PAGE_SIZE, остальные - кнопкой (или при прокрутке к концу)
+var PAGE_SIZE = 30, shownList = [], shownCount = 0;
+function appendCards() {
+    var box = $('clauseInjectPoint');
+    var old = $('moreCards');
+    if (old) old.parentNode.removeChild(old);
+    var end = Math.min(shownList.length, shownCount + PAGE_SIZE), html = '';
+    for (var i = shownCount; i < end; i++) html += cardHtml(shownList[i]);
+    var part = document.createElement('div');
+    part.innerHTML = html;
+    box.appendChild(part);
+    shownCount = end;
+    collapseLong(part);
+    var q = parseQuery(state.q);
+    highlight(part, q.words.concat(q.phrases));
+    if (shownCount < shownList.length) {
+        var more = document.createElement('a');
+        more.id = 'moreCards'; more.href = '#'; more.className = 'more-cards';
+        setText(more, 'Показать ещё (' + (shownList.length - shownCount) + ')');
+        more.onclick = function () { appendCards(); refreshScrollers(); return false; };
+        box.appendChild(more);
+    }
+}
+
+function cardHtml(c) {
+    var id = escapeHtml(c.id);
+    var noEn = (state.lang === 'en' && !c.titleEn && !c.contentEn);
+    var useEn = (state.lang === 'en' && !noEn);
+    var title = useEn ? c.titleEn : c.titleRu;
+    var body = useEn ? c.contentEn : c.contentRu;
+    var dbl = " ondblclick=\"callVBA('addclause','" + id + "')\" title='Двойной щелчок - вставить в документ'";
+    var fav = c.isFavorite === '1';
+
+    var h = "<div class='card-wrap" + (bulkSel[c.id] ? " picked" : "") + "' data-cid='" + id + "'>";
+    h += "<a href='#' class='add-button' title='Вставить в документ' onclick=\"callVBA('addclause','" + id + "'); return false;\">" + ICON_ADD + "</a>";
+    h += "<div class='card'>";
+    h += "<div class='card-head' title='Перетащите на папку в дереве, чтобы переместить пункт' onmousedown=\"cardDragStart(event, '" + id + "')\" onclick=\"cardHeadClick(event, '" + id + "')\">" +
+         "<input type='checkbox' class='card-check'" + (bulkSel[c.id] ? " checked" : "") + " onclick=\"bulkToggle(event, '" + id + "')\">" +
+         "<span class='hl-target'>" + escapeHtml(c.name || '(без названия)') + "</span>" + simBadge(c);
+    h += "<a href='#' class='action-button option-button' title='Действия' onclick=\"openMenu(event, this); return false;\">...</a>";
+    h += "<div class='dropdown card-menu'>";
+    h += "<a href='#' onclick=\"callVBA('addclause','" + id + "'); return false;\">+ Вставить в документ</a>";
+    h += "<a href='#' onclick=\"callVBA('editclause','" + id + "'); return false;\">&#9998; Редактировать</a>";
+    h += "<a href='#' onclick=\"callVBA('togglefav','" + id + "'); return false;\">" + (fav ? "&#9734; Убрать из избранного" : "&#9733; В избранное") + "</a>";
+    h += "<a href='#' onclick=\"callVBA('duplicateclause','" + id + "'); return false;\">&#10697; Дублировать</a>";
+    h += "<div class='sep'></div><a href='#' class='danger' onclick=\"callVBA('deleteclause','" + id + "'); return false;\">&#10005; Удалить пункт</a>";
+    h += "</div></div>";
+
+    var path = folderPath(c.folderId);
+    if (path) h += "<div class='card-path'>" + escapeHtml(path) + "</div>";
+    // Описание - внутренняя заметка для юристов, в договор не вставляется
+    var desc = String(c.description || '').replace(/^\s+|\s+$/g, '');
+    if (desc) h += "<div class='card-desc hl-target' title='Описание пункта (в договор не вставляется)'>" + escapeHtml(desc).replace(/\r?\n/g, '<br>') + "</div>";
+    var chips = chipsHtml(c);
+    if (chips) h += "<div class='chips'>" + chips + "</div>";
+
+    h += "<div class='card-main'>";
+    var cmp = compareState[c.id];
+    h += "<div class='card-tools'><a href='#' class='action-button edit-button' title='Редактировать' onclick=\"callVBA('editclause','" + id + "'); return false;\">edit</a>" +
+         "<a href='#' class='action-button cmp-button" + (cmp ? " active" : "") + "' title='" + (cmp ? "Остановить сравнение" : "Сравнить с текстом, выделенным в договоре") +
+         "' onclick=\"toggleCompare('" + id + "'); return false;\">" + ICON_CMP + "</a></div>";
+    if (cmp) {
+        h += compareView(c, title, body);
+        h += "</div></div></div>";
+        return h;
+    }
+    if (title || noEn) h += "<div class='card-title hl-target'" + dbl + ">" + escapeHtml(title) + (noEn ? "<span class='no-en'>нет EN</span>" : "") + "</div>";
+    var lk = useEn ? 'en' : 'uk';
+    if (c._body[lk] === undefined) c._body[lk] = formatBody(body);
+    h += "<div class='card-body hl-target'" + dbl + ">" + c._body[lk] + "</div>";
+    h += "</div></div></div>";
+    return h;
+}
+
+function attrType(name) { return defByName[name] ? defByName[name].type : 'tag'; }
+function starsHtml(n) { var s = ''; for (var i = 0; i < n; i++) s += '★'; return "<span class='stars'>" + s + "</span>"; }
+function attrValueHtml(name, v) {
+    var t = attrType(name);
+    if (t === 'stars') return starsHtml(parseInt(v, 10) || 0);
+    if (t === 'yesno') return v === '1' ? "<span class='yes'>&#10003;</span>" : "<span class='no'>&#8856;</span>";
+    return "<span class='yes'>" + escapeHtml(v) + "</span>";
+}
+function chipsHtml(c) {
+    var h = '';
+    for (var i = 0; i < (c.attrs || []).length; i++) {
+        var a = c.attrs[i];
+        h += "<span class='chip'>" + escapeHtml(a.n) + attrValueHtml(a.n, a.v) + "</span>";
+    }
+    return h;
+}
+
+function formatBody(raw) {
+    if (!raw) return '';
+    var blocks = ClauseParser.blocks(raw), html = '', lastNum = '';
+    for (var i = 0; i < blocks.length; i++) {
+        if (blocks[i].type === 'table') { html += ClauseParser.tableHtml(blocks[i].table, 'view', 'cb-table card-table'); continue; }
+        var p = ClauseParser.parseLine(blocks[i].line, lastNum, false, true);
+        if (!p) continue;
+        if (p.rawNum && !p.isContinuation) lastNum = p.rawNum;
+        var cls = p.prefixType === 'bullet' ? 'card-bullet-prefix' : 'card-num-prefix';
+        html += '<div class="card-line card-lvl-' + p.level + '">' +
+                (p.prefixText ? '<span class="' + cls + '">' + escapeHtml(p.prefixText) + '</span> ' : '') +
+                ClauseParser.formatInline(p.cleanText, 'view') + '</div>';
+    }
+    return html;
+}
+
+function collapseLong(root) {
+    if (state.expandAll) return;
+    var divs = (root || $('clauseInjectPoint')).getElementsByTagName('div'), bodies = [], i;
+    for (i = 0; i < divs.length; i++) if (hasClass(divs[i], 'card-body')) bodies.push(divs[i]);
+    for (i = 0; i < bodies.length; i++) {
+        var b = bodies[i];
+        if (b.scrollHeight <= 190) continue;
+        addClass(b, 'collapsed');
+        var more = document.createElement('a');
+        more.className = 'card-more'; more.href = '#';
+        setText(more, 'Показать полностью ▾');
+        more.onclick = makeToggle(b, more);
+        b.parentNode.parentNode.appendChild(more);
+    }
+}
+function makeToggle(body, link) {
+    return function () {
+        var c = hasClass(body, 'collapsed');
+        toggleClass(body, 'collapsed', !c);
+        setText(link, c ? 'Свернуть ▴' : 'Показать полностью ▾');
+        refreshScrollers();
+        return false;
+    };
+}
+
+// Подсветка найденного
+function highlight(root, terms) {
+    var parts = [];
+    for (var i = 0; i < terms.length; i++) {
+        if (!terms[i]) continue;
+        parts.push(terms[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/е/g, '[её]').replace(/\s+/g, '\\s+'));
+    }
+    if (!parts.length) return;
+    var re = new RegExp('(' + parts.join('|') + ')', 'gi');
+    var all = root.getElementsByTagName('*'), targets = [];
+    for (var j = 0; j < all.length; j++) if (hasClass(all[j], 'hl-target')) targets.push(all[j]);
+    for (var t = 0; t < targets.length; t++) wrapMatches(targets[t], re);
+}
+function wrapMatches(el, re) {
+    for (var n = el.firstChild; n; n = n.nextSibling) {
+        if (n.nodeType === 1) { wrapMatches(n, re); continue; }
+        if (n.nodeType !== 3) continue;
+        var text = n.nodeValue;
+        re.lastIndex = 0;
+        if (!re.test(text)) continue;
+        re.lastIndex = 0;
+        var frag = document.createDocumentFragment(), last = 0, m;
+        while ((m = re.exec(text)) !== null) {
+            if (m.index > last) frag.appendChild(document.createTextNode(text.substring(last, m.index)));
+            var span = document.createElement('span');
+            span.className = 'hit';
+            span.appendChild(document.createTextNode(m[0]));
+            frag.appendChild(span);
+            last = m.index + m[0].length;
+            if (!m[0].length) re.lastIndex++;
+        }
+        if (last < text.length) frag.appendChild(document.createTextNode(text.substring(last)));
+        var lastNode = frag.lastChild;
+        el.replaceChild(frag, n);
+        n = lastNode;
+    }
+}
+
+// ======================= Дерево папок =======================
+function renderTree(base) {
+    // счётчики: в поиске - найденные пункты, в просмотре - все пункты папки (с вложенными)
+    var counts = {}, src = (state.mode === 'search' && base) ? base : lib.clauses, i;
+    for (i = 0; i < src.length; i++) {
+        var f = folderById[src[i].folderId];
+        while (f) { counts[f.id] = (counts[f.id] || 0) + 1; f = folderById[f.parent]; }
+    }
+    var onlyMatches = (state.mode === 'search' && base !== null && parseQuery(state.q).words.length > 0);
+    $('treeView').innerHTML = '<div class="tree">' + treeLevel('', counts, onlyMatches) + '</div>';
+}
+function treeLevel(parentId, counts, onlyMatches) {
+    var kids = childFolders[parentId] || [], h = '';
+    for (var i = 0; i < kids.length; i++) {
+        var f = kids[i];
+        if (onlyMatches && !counts[f.id]) continue;
+        var hasKids = (childFolders[f.id] || []).length > 0;
+        var open = expanded[f.id] || onlyMatches || isAncestorOfSelected(f.id);
+        h += '<li>';
+        h += '<span class="tnode' + (state.folder === f.id ? ' sel' : '') + '" data-id="' + escapeHtml(f.id) + '"' +
+             ' onclick="treeClick(event, this)" oncontextmenu="treeMenu(event, this); return false;" title="Правый щелчок - действия с папкой">' +
+             '<span class="ttoggle" onclick="toggleNode(event, this)">' + (hasKids ? (open ? '&#9662;' : '&#9656;') : '') + '</span>' +
+             escapeHtml(f.name) + (counts[f.id] ? '<span class="tcount">' + counts[f.id] + '</span>' : '') +
+             '<span class="tadd" title="Новая подпапка" onclick="folderCmd(event, \'addfolder\', \'' + escapeHtml(f.id) + '\')">+</span></span>';
+        if (hasKids && open) h += '<ul>' + treeLevel(f.id, counts, onlyMatches) + '</ul>';
+        h += '</li>';
+    }
+    return parentId === '' ? '<ul>' + h + '</ul>' : h;
+}
+function isAncestorOfSelected(id) {
+    var f = folderById[state.folder];
+    while (f) { f = folderById[f.parent]; if (f && f.id === id) return true; }
+    return false;
+}
+function toggleNode(e, el) {
+    stop(e);
+    var id = el.parentNode.getAttribute('data-id');
+    expanded[id] = !expanded[id];
+    renderAll();
+}
+function treeClick(e, el) {
+    var id = el.getAttribute('data-id');
+    if (bulkPick) { bulkMoveTo(id); return; }
+    state.folder = (state.folder === id && state.mode === 'search') ? '' : id;
+    expanded[id] = true;
+    commit();
+}
+function treeMenu(e, el) {
+    stop(e);
+    var id = el.getAttribute('data-id');
+    var m = $('folderMenu');
+    m.innerHTML = "<a href='#' onclick=\"folderCmd(event,'addfolder','" + escapeHtml(id) + "')\">+ Новая подпапка</a>" +
+                  "<a href='#' onclick=\"folderCmd(event,'renamefolder','" + escapeHtml(id) + "')\">&#9998; Переименовать</a>" +
+                  "<div class='sep'></div><a href='#' class='danger' onclick=\"folderCmd(event,'deletefolder','" + escapeHtml(id) + "')\">&#10005; Удалить папку</a>";
+    var ev = e || window.event;
+    m.style.left = (ev.clientX + (document.documentElement.scrollLeft || document.body.scrollLeft)) + 'px';
+    m.style.top = (ev.clientY + (document.documentElement.scrollTop || document.body.scrollTop)) + 'px';
+    closeMenus();
+    addClass(m, 'open');
+}
+function folderCmd(e, cmd, id) { stop(e); closeMenus(); callVBA(cmd, id); return false; }
+
+// ======================= Панель фильтров =======================
+function renderFilters(base) {
+    var h = '', groups = [], i, k;
+    // Избранное
+    var favCount = 0;
+    for (i = 0; i < base.length; i++) if (base[i].isFavorite === '1') favCount++;
+    if (favCount) groups.push({ name: '__fav', title: 'Избранное', type: 'fav', values: [{ v: '1', n: favCount }] });
+
+    // Атрибуты, которые есть у найденных пунктов
+    var seen = {}, order = [];
+    for (i = 0; i < base.length; i++) {
+        var at = base[i].attrs || [];
+        for (k = 0; k < at.length; k++) {
+            if (!seen[at[k].n]) { seen[at[k].n] = {}; order.push(at[k].n); }
+            seen[at[k].n][at[k].v] = (seen[at[k].n][at[k].v] || 0) + 1;
+        }
+    }
+    order.sort();
+    for (i = 0; i < order.length; i++) {
+        var name = order[i], t = attrType(name), vals = [];
+        if (t === 'stars') { for (k = 5; k >= 1; k--) if (seen[name][String(k)]) vals.push({ v: String(k), n: seen[name][String(k)] }); }
+        else if (t === 'yesno') { if (seen[name]['1']) vals.push({ v: '1', n: seen[name]['1'] }); if (seen[name]['0']) vals.push({ v: '0', n: seen[name]['0'] }); }
+        else { for (var v in seen[name]) if (seen[name].hasOwnProperty(v)) vals.push({ v: v, n: seen[name][v] }); vals.sort(function (a, b) { return a.v < b.v ? -1 : 1; }); }
+        groups.push({ name: name, title: name, type: t, values: vals });
+    }
+
+    for (i = 0; i < groups.length; i++) {
+        var g = groups[i], sel = state.filters[g.name] || {}, active = false;
+        for (var s in sel) if (sel.hasOwnProperty(s) && sel[s]) active = true;
+        h += '<div class="fgroup' + (active ? ' active' : '') + '"><div class="fgroup-title">' + escapeHtml(g.title) +
+             (active ? '<span class="fclear" title="Сбросить" onclick="clearFilter(\''  + escapeHtml(g.name) + '\')">&times;</span>' : '') + '</div>';
+        for (k = 0; k < g.values.length; k++) {
+            var val = g.values[k], label;
+            if (g.type === 'fav') label = 'Только избранные';
+            else if (g.type === 'stars') label = starsHtml(parseInt(val.v, 10));
+            else if (g.type === 'yesno') label = val.v === '1' ? 'Да' : 'Нет';
+            else label = escapeHtml(val.v);
+            h += '<label class="fopt"><input type="checkbox"' + (sel[val.v] ? ' checked' : '') +
+                 ' onclick="toggleFilter(this)" data-g="' + escapeHtml(g.name) + '" data-v="' + escapeHtml(val.v) + '">' +
+                 label + '<span class="fcount">' + val.n + '</span></label>';
+        }
+        h += '</div>';
+    }
+    $('filterPane').innerHTML = h;
+}
+function toggleFilter(cb) {
+    var g = cb.getAttribute('data-g'), v = cb.getAttribute('data-v');
+    state.filters[g] = state.filters[g] || {};
+    state.filters[g][v] = cb.checked;
+    commit();
+}
+function clearFilter(g) { delete state.filters[g]; commit(); }
+
+// ======================= История (назад / вперёд) =======================
+function snapshot() {
+    return parseJson(window.JSON ? JSON.stringify(state) : serialize(state));
+}
+function serialize(o) {   // для старого IE без JSON
+    if (o === null) return 'null';
+    if (typeof o === 'string') return '"' + o.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+    if (typeof o !== 'object') return String(o);
+    var p = [];
+    for (var k in o) if (o.hasOwnProperty(k)) p.push(serialize(k) + ':' + serialize(o[k]));
+    return '{' + p.join(',') + '}';
+}
+function pushHistory() {
+    if (suppressHistory) return;
+    historyStack = historyStack.slice(0, historyIdx + 1);
+    historyStack.push(snapshot());
+    if (historyStack.length > 50) historyStack.shift();
+    historyIdx = historyStack.length - 1;
+}
+function goHistory(delta) {
+    var i = historyIdx + delta;
+    if (i < 0 || i >= historyStack.length) return;
+    historyIdx = i;
+    var s = historyStack[i];
+    var mode = state.mode;
+    state = parseJson(window.JSON ? JSON.stringify(s) : serialize(s));
+    state.mode = mode;
+    renderAll();
+}
+function commit() { pushHistory(); renderAll(); }
+
+// ======================= Управление =======================
+function clearQuery() {
+    $('q').value = '';
+    state.q = '';
+    commit();
+    try { $('q').focus(); } catch (e) {}
+}
+function onQueryInput() {
+    if ($('q').value === state.q) return;          // keyup без изменения текста (стрелки, Shift)
+    state.q = $('q').value;
+    $('qClear').style.display = state.q ? 'block' : 'none';
+    if (renderTimer) clearTimeout(renderTimer);
+    renderTimer = setTimeout(function () { renderTimer = null; renderAll(); }, 150);   // перерисовка после паузы в наборе
+    if (queryTimer) clearTimeout(queryTimer);
+    queryTimer = setTimeout(function () { pushHistory(); renderAll(); }, 800);   // в историю - после паузы
+}
+function goHome() {
+    state.q = ''; state.folder = ''; state.filters = {}; state.tool = ''; state.similar = '';
+    state.showFolders = (state.mode === 'browse');
+    commit();
+}
+// ======================= Инструменты: общее =======================
+function showToast(msg, ms) {
+    var t = $('toast');
+    setText(t, msg);
+    addClass(t, 'show');
+    if (t._tm) clearTimeout(t._tm);
+    t._tm = setTimeout(function () { removeClass(t, 'show'); }, ms || 4500);
+}
+function openToolsMenu(e) { stop(e); var m = $('toolsMenu'), o = hasClass(m, 'open'); closeMenus(); if (!o) addClass(m, 'open'); }
+function openTool(name) { state.tool = name; state.similar = ''; if (name === 'report') reportData = null; commit(); }
+function closeTool() { state.tool = ''; state.similar = ''; commit(); }
+function sendData(cmd, arg, data) { $('vbaData').value = data; callVBA(cmd, arg || '-'); }
+var US = '\u001f';
+
+// Шапка и видимость частей окна для инструмента. true - инструмент нарисован (обычный поиск не рисуем)
+function renderToolChrome() {
+    var tool = state.tool, sim = !!state.similar;
+    var head = $('toolHead');
+    toggleClass(head, 'show', !!tool || sim);
+    $('btnBack').disabled = historyIdx <= 0;
+    $('btnFwd').disabled = historyIdx >= historyStack.length - 1;
+    if (sim) {
+        setText($('toolTitle'), 'Похожие на выделенный текст');
+        var w = state.similar.replace(/\s+/g, ' ');
+        setText($('toolSub'), '«' + (w.length > 140 ? w.substring(0, 140) + '…' : w) + '»');
+    }
+    var plain = !tool;
+    $('bar').style.display = (plain && state.mode === 'search' && !sim) ? '' : 'none';
+    var subs = document.getElementsByTagName('div');
+    for (var i = 0; i < subs.length; i++) if (hasClass(subs[i], 'sub')) subs[i].style.display = plain ? '' : 'none';
+    if (!plain) {
+        removeClass($('treeBox'), 'show');
+        removeClass($('bulkBar'), 'show');
+        $('paneScroll').style.display = 'none';
+        setText($('toolTitle'), tool === 'fields' ? 'Поля документа' : tool === 'check' ? 'Проверка договора' :
+                                tool === 'cloud' ? 'Подключение к базе' : tool === 'conflicts' ? 'Конфликты' : tool === 'trash' ? 'Удалённые' : 'Отчёт по базе');
+        var box = $('clauseInjectPoint');
+        if (tool === 'cloud') { setText($('toolSub'), 'Где хранится база пунктов'); box.innerHTML = cloudHtml(); }
+        else if (tool === 'conflicts') { setText($('toolSub'), 'Пункт изменён и у вас, и в базе - выберите, какую версию оставить'); box.innerHTML = conflictsHtml(); }
+        else if (tool === 'trash') { setText($('toolSub'), 'Удалённое за последние 30 дней можно восстановить'); box.innerHTML = trashHtml(); }
+        else if (tool === 'fields') { setText($('toolSub'), 'Жёлтые поля договора: значение подставляется во все места сразу'); box.innerHTML = fieldsHtml(); }
+        else if (tool === 'check') { setText($('toolSub'), 'Пункты договора, вставленные из базы ClauseBuddy'); box.innerHTML = checkHtml(); }
+        else { setText($('toolSub'), 'Проверка всей базы: ' + lib.clauses.length + ' пунктов'); box.innerHTML = reportHtml(); }
+        layout();
+        $('resultsView').scrollTop = renderKeepScroll ? $('resultsView').scrollTop : 0;
+        renderKeepScroll = false;
+        refreshScrollers();
+        return true;
+    }
+    toggleClass($('bulkBar'), 'show', bulkOn);
+    toggleClass(document.body, 'bulk', bulkOn);
+    return false;
+}
+
+// ======================= Облачная база (Firestore) =======================
+var cloudStatus = { mode: 'file' }, cloudData = null, cloudMsg = '', cloudMsgBad = false, cloudDraft = null;
+var conflictsData = [], trashData = [];
+function parseJson(t) { try { return JSON.parse(t); } catch (e) { return null; } }
+
+// Строка состояния в шапке: время синхронизации, правки без сети, конфликты, нужен пароль
+function setCloudStatus(json) {
+    var st = parseJson(json) || { mode: 'file' }, chip = $('cloudChip');
+    cloudStatus = st;
+    var on = st.mode === 'firestore';
+    toggleClass(chip, 'show', on);
+    $('menuConflicts').style.display = on ? '' : 'none';
+    $('menuTrash').style.display = on ? '' : 'none';
+    if (!on) return;
+    var txt, cls = '';
+    if (st.conflicts > 0) { txt = 'Конфликты: ' + st.conflicts; cls = 'bad'; chip.onclick = function () { callVBA('conflicts', '1'); }; }
+    else if (st.state === 'auth') { txt = 'Нужен вход в базу'; cls = 'bad'; chip.onclick = function () { callVBA('cloudsettings', '1'); }; }
+    else if (st.state === 'offline') { txt = 'Нет сети' + (st.pending ? ' · ' + st.pending + ' ждут отправки' : ''); cls = 'warn'; chip.onclick = function () { callVBA('cloudsettings', '1'); }; }
+    else if (st.state === 'error') { txt = 'Ошибка синхронизации'; cls = 'bad'; chip.onclick = function () { callVBA('cloudsettings', '1'); }; }
+    else if (st.state === 'syncing') { txt = 'Синхронизация…'; chip.onclick = function () { callVBA('cloudsettings', '1'); }; }
+    else { txt = (st.pending ? st.pending + ' ждут отправки' : 'Синхронизировано' + (st.last ? ' ' + st.last : '')); chip.onclick = function () { callVBA('cloudsettings', '1'); }; }
+    chip.className = 'cloud-chip show' + (cls ? ' ' + cls : '');
+    setText(chip, '☁ ' + txt);
+    chip.title = st.text || 'Облачная база пунктов';
+    if (state.tool === 'cloud' && cloudData) { cloudData.status = st; renderAll(); }
+}
+function showCloudSettings(json) {
+    cloudData = parseJson(json) || {};
+    cloudDraft = { mode: cloudData.mode === 'firestore' ? 'firestore' : 'file', project: cloudData.project || '', database: cloudData.database || '',
+                   apiKey: cloudData.apiKey || '', email: cloudData.email || '', password: '' };
+    cloudMsg = ''; cloudMsgBad = false;
+    if (cloudData.status) setCloudStatus(JSON.stringify(cloudData.status));
+    state.tool = 'cloud'; state.similar = ''; commit();
+}
+function cloudResult(msg, json) {
+    cloudData = parseJson(json) || cloudData || {};
+    cloudMsg = msg || '';
+    cloudMsgBad = /не |ошибк|нет связи|введите|заполните/i.test(cloudMsg) && !/^Подключено/.test(cloudMsg);
+    if (cloudDraft) cloudDraft.password = '';
+    if (cloudData.status) setCloudStatus(JSON.stringify(cloudData.status));
+    if (state.tool === 'cloud') renderAll();
+}
+function cloudInput(el) { if (cloudDraft) cloudDraft[el.getAttribute('data-k')] = el.type === 'radio' ? el.value : el.value; if (el.type === 'radio') renderAll(); }
+function cloudSave() {
+    if (!cloudDraft) return;
+    cloudMsg = 'Проверка подключения…'; cloudMsgBad = false; renderAll();
+    sendData('cloudsave', '1', JSON.stringify(cloudDraft));
+}
+function cloudHtml() {
+    if (!cloudDraft) return "<div class='empty'>Загрузка настроек…</div>";
+    var d = cloudDraft, fs = d.mode === 'firestore', st = (cloudData && cloudData.status) || cloudStatus;
+    var inp = function (k, label, type, ph) {
+        return "<div class='crow'><label class='cl'>" + label + "</label><input type='" + (type || 'text') + "' data-k='" + k + "' value='" + escapeHtml(d[k] || '') + "'" +
+               (ph ? " placeholder='" + escapeHtml(ph) + "'" : '') + " oninput='cloudInput(this)' onkeyup='cloudInput(this)'></div>";
+    };
+    var h = "<div class='cform'>";
+    if (cloudMsg) h += "<div class='cmsg" + (cloudMsgBad ? " bad" : "") + "'>" + escapeHtml(cloudMsg) + "</div>";
+    else if (st && st.mode === 'firestore' && st.text) h += "<div class='cmsg" + (st.state === 'ok' ? '' : ' bad') + "'>" + escapeHtml(st.text) + (st.pending ? ' · ждут отправки: ' + st.pending : '') + "</div>";
+    h += "<div class='crow'><label class='cradio'><input type='radio' name='cmode' value='file' data-k='mode'" + (fs ? '' : ' checked') + " onclick='cloudInput(this)'> Файл clauses.xml в общей папке</label>" +
+         "<label class='cradio'><input type='radio' name='cmode' value='firestore' data-k='mode'" + (fs ? ' checked' : '') + " onclick='cloudInput(this)'> Облачная база Firestore</label></div>";
+    if (fs) {
+        h += inp('project', 'ID проекта', 'text', 'gen-lang-client-…') + inp('database', 'ID базы данных', 'text', 'ai-studio-…') +
+             inp('apiKey', 'Ключ API (для ClauseBuddy)', 'text', 'AIza…') + inp('email', 'Email бота', 'text', 'bot@…') +
+             inp('password', 'Пароль бота', 'password', cloudData && cloudData.hasPassword ? 'сохранён - оставьте пустым' : 'вводится один раз');
+        h += "<div class='cnote'>Проект, база, ключ и email сохраняются в общей папке ClauseBuddy (одни на всех). " +
+             "Пароль хранится только на этом компьютере в вашем профиле Windows в зашифрованном виде.</div>";
+    }
+    h += "<button class='tbtn primary' onclick='cloudSave()'>" + (fs ? 'Подключить и сохранить' : 'Сохранить') + "</button>";
+    if (fs && cloudData && cloudData.mode === 'firestore') {
+        h += "<button class='tbtn' onclick=\"cloudMsg='Синхронизация…'; cloudMsgBad=false; renderAll(); callVBA('cloudsync','1')\">Синхронизировать сейчас</button>" +
+             "<button class='tbtn warn' title='Один раз при переходе: папки и пункты из clauses.xml в общей папке' onclick=\"callVBA('cloudmigrate','1')\">Загрузить clauses.xml в облако</button>";
+    }
+    return h + "</div>";
+}
+
+// ---------- Обновления ClauseBuddy ----------
+var updData = null, updMsg = '', updNotes = false;
+function showUpdate(json) { var d = parseJson(json); if (!d || d.none) return; updData = d; updMsg = ''; renderUpdate(); }
+function updateBusy(msg) { updMsg = msg; renderUpdate(); }
+function updateResult(msg, json) { var d = parseJson(json); updData = (d && !d.none) ? d : null; updMsg = msg || ''; renderUpdate(); }
+function updateLater() { if (updData) callVBA('updatelater', updData.key || updData.version); updData = null; updMsg = ''; renderUpdate(); }
+function updateClose() { updData = null; updMsg = ''; renderUpdate(); }
+function renderUpdate() {
+    var bar = $('updBar'), d = updData, h = '';
+    if (!d && !updMsg) { bar.style.display = 'none'; bar.innerHTML = ''; layout(); return; }
+    if (d) {
+        h += "<span class='upd-x' title='Скрыть' onclick='updateLater()'>&times;</span>";
+        h += d.template ? "<b>Доступна новая версия ClauseBuddy " + escapeHtml(d.version) + "</b><span class='upd-sub'>(у вас " + escapeHtml(d.current) + ")</span>"
+                        : "<b>Нужно обновить панель ClauseBuddy</b><span class='upd-sub'>(" + escapeHtml(d.paneFrom) + " &rarr; " + escapeHtml(d.paneTo) + ")</span>";
+        h += "<button class='tbtn primary' onclick=\"updateBusy('Загрузка обновления…'); callVBA('updateinstall','1')\">Обновить</button>";
+        if (d.notes) h += "<button class='tbtn' onclick='updNotes=!updNotes; renderUpdate()'>Что нового</button>";
+        h += "<button class='tbtn' onclick='updateLater()'>Позже</button>";
+        if (updNotes && d.notes) h += "<div class='upd-notes'>" + escapeHtml(d.notes) + "</div>";
+    } else {
+        h += "<span class='upd-x' title='Закрыть' onclick='updateClose()'>&times;</span>";
+    }
+    if (updMsg) h += "<div class='upd-msg'>" + escapeHtml(updMsg) + "</div>";
+    bar.innerHTML = h;
+    bar.style.display = 'block';
+    layout();
+}
+
+// Конфликты: зелёным - есть в базе, красным - есть только у вас
+function showConflicts(json) { conflictsData = parseJson(json) || []; state.tool = 'conflicts'; state.similar = ''; commit(); }
+function conflictsHtml() {
+    var it = conflictsData || [], h = '', i;
+    h += "<div class='tsum'>Конфликтов: <b>" + it.length + "</b></div>";
+    if (!it.length) return h + "<div class='empty'>Конфликтов нет: все ваши правки отправлены в базу.</div>";
+    h += "<div class='cnote'><span class='cmp-legend' style='display:inline'><span class='li'>есть в базе</span><span class='ld'>есть только у вас</span></span></div>";
+    for (i = 0; i < it.length; i++) {
+        var x = it[i], arg = escapeHtml(x.kind + '|' + x.id);
+        h += "<div class='titem'><span class='tname'>" + escapeHtml(x.name || x.id) + (x.kind === 'f' ? ' (папка)' : '') + "</span>";
+        h += "<div class='tmeta'>" + (x.remoteDeleted ? "<span class='tstat del'>удалён в базе</span>" : "<span class='tstat old'>изменён в базе</span>") +
+             escapeHtml((x.by ? x.by.replace(/^(word|web):/, '') : '') + (x.remoteAt ? ', ' + x.remoteAt + ' UTC' : '')) + "</div>";
+        if (!x.ready) h += "<div class='cnote'>Версия из базы загрузится при следующей синхронизации.</div>";
+        else if (!x.remoteDeleted) {
+            var r = compareDiff(x.theirs || '', x.mine || '');
+            h += "<div class='cmp-body' style='margin:6px 0 8px 0'>" + (r.html || '<i>нет текста</i>') + "</div>";
+        }
+        if (x.ready) {
+            h += "<button class='tbtn primary' onclick=\"callVBA('conflictresolve','" + arg + "|mine')\">" + (x.remoteDeleted ? 'Восстановить с моей версией' : 'Оставить мою') + "</button>" +
+                 "<button class='tbtn' onclick=\"callVBA('conflictresolve','" + arg + "|theirs')\">" + (x.remoteDeleted ? 'Согласиться с удалением' : 'Взять из базы') + "</button>";
+            if (x.kind === 'c') h += "<button class='tbtn' title='Ваша версия станет отдельным пунктом рядом' onclick=\"callVBA('conflictresolve','" + arg + "|copy')\">Сохранить мою копией</button>";
+        }
+        h += "</div>";
+    }
+    return h;
+}
+
+// Корзина: удалённое одним действием - одна группа
+function showTrash(json) { trashData = parseJson(json) || []; state.tool = 'trash'; state.similar = ''; commit(); }
+function trashHtml() {
+    var it = trashData || [], groups = [], byKey = {}, i, h = '';
+    for (i = 0; i < it.length; i++) {
+        var key = it[i].group || (it[i].kind + ':' + it[i].id);
+        if (!byKey[key]) { byKey[key] = { key: key, items: [], at: it[i].at, by: it[i].by, purge: it[i].purge }; groups.push(byKey[key]); }
+        byKey[key].items.push(it[i]);
+    }
+    groups.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+    h += "<div class='tsum'>Удалено: <b>" + it.length + "</b></div>";
+    if (!groups.length) return h + "<div class='empty'>Корзина пуста.</div>";
+    for (i = 0; i < groups.length; i++) {
+        var g = groups[i], names = [];
+        for (var k = 0; k < g.items.length; k++) names.push((g.items[k].kind === 'f' ? 'папка ' : '') + '«' + (g.items[k].name || g.items[k].id) + '»');
+        h += "<div class='titem'><span class='tname' style='cursor:default'>" + escapeHtml(names.slice(0, 6).join(', ') + (names.length > 6 ? ' и ещё ' + (names.length - 6) : '')) + "</span>" +
+             "<div class='tmeta'>" + escapeHtml((g.at || '') + (g.by ? ' · ' + g.by.replace(/^(word|web):/, '') : '') + (g.purge ? ' · удалится навсегда ' + g.purge : '')) + "</div>" +
+             "<button class='tbtn' onclick=\"callVBA('trashrestore','" + escapeHtml(g.key) + "')\">Восстановить" + (g.items.length > 1 ? ' всё (' + g.items.length + ')' : '') + "</button></div>";
+    }
+    return h;
+}
+
+// ======================= Похожие на выделенный текст =======================
+// Сходство - коэффициент Дайса по основам слов (первые 6 букв), лучшее из: весь пункт / отдельный пункт-абзац
+function stemSet(text) {
+    var s = cbFold(String(text || '').replace(/<[^>]+>/g, ' ').replace(/\[[^\]]*\]/g, ' '));
+    var parts = s.split(/[^0-9a-zа-яёіїєґ]+/), set = {}, n = 0;
+    for (var i = 0; i < parts.length; i++) {
+        var w = parts[i];
+        if (w.length < 3 || /^\d+$/.test(w)) continue;
+        if (w.length > 6) w = w.substring(0, 6);
+        if (!set[w]) { set[w] = 1; n++; }
+    }
+    return { set: set, n: n };
+}
+function dice(a, b) {
+    if (!a.n || !b.n) return 0;
+    var inter = 0, small = a.n <= b.n ? a : b, big = small === a ? b : a;
+    for (var k in small.set) if (small.set.hasOwnProperty(k) && big.set[k]) inter++;
+    return 2 * inter / (a.n + b.n);
+}
+function clauseStems(c) {
+    if (c._sim) return c._sim;
+    var units = [];
+    var langs = [[c.titleRu, c.contentRu], [c.titleEn, c.contentEn]];
+    for (var L = 0; L < 2; L++) {
+        var content = langs[L][1] || '';
+        if (!content && !langs[L][0]) continue;
+        units.push(stemSet((langs[L][0] || '') + ' ' + content));
+        var lines = content.replace(/\r/g, '').split('\n'), cur = '', last = '';
+        for (var i = 0; i < lines.length; i++) {
+            var p = ClauseParser.parseLine(lines[i], last, false, true);
+            if (!p) continue;
+            if (p.rawNum && !p.isContinuation) { if (cur) units.push(stemSet(cur)); cur = ''; last = p.rawNum; }
+            cur += ' ' + p.cleanText;
+        }
+        if (cur) units.push(stemSet(cur));
+    }
+    c._sim = units;
+    return units;
+}
+var simCache = { text: '', list: null };
+function similarResults() {
+    if (simCache.text === state.similar && simCache.list) return simCache.list;
+    var sel = stemSet(state.similar), out = [];
+    for (var i = 0; i < lib.clauses.length; i++) {
+        var c = lib.clauses[i], units = clauseStems(c), best = 0;
+        for (var u = 0; u < units.length; u++) { var d = dice(sel, units[u]); if (d > best) best = d; }
+        c._score = best;
+        if (best >= 0.2) out.push(c);
+    }
+    out.sort(function (a, b) { return b._score - a._score; });
+    if (out.length > 30) out = out.slice(0, 30);
+    simCache = { text: state.similar, list: out };
+    return out;
+}
+function simBadge(c) {
+    if (!state.similar || c._score === undefined) return '';
+    var p = Math.round(c._score * 100);
+    return "<span class='sim-badge" + (p >= 70 ? ' hi' : p >= 45 ? ' mid' : '') + "' title='Сходство с выделенным текстом'>" + p + "%</span>";
+}
+// Из VBA: текст выделения в договоре
+function showSimilar(text) {
+    state.tool = ''; state.similar = String(text || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+    state.folder = ''; state.filters = {};
+    commit();
+    if (!similarResults().length) showToast('Похожих пунктов в базе не найдено (сходство ниже 20%).');
+}
+
+// ======================= Поля документа =======================
+var docFields = null;
+function setDocFields(json) {
+    try { docFields = parseJson(json); } catch (e) { docFields = { fields: [] }; }
+    if (state.tool !== 'fields') { state.tool = 'fields'; state.similar = ''; commit(); }
+    else { renderKeepScroll = true; renderAll(); }
+}
+function fieldsHtml() {
+    if (!docFields) return "<div class='empty'>Загрузка полей документа…</div>";
+    if (docFields.nodoc) return "<div class='empty'>Нет открытого документа.</div>";
+    var f = docFields.fields || [], bound = [], free = [], empties = 0, i;
+    for (i = 0; i < f.length; i++) {
+        f[i].index = i;
+        if (f[i].kind === 'bm') {
+            f[i].label = ClauseParser.placeholderLabel(f[i].key);
+            f[i].isEmpty = (f[i].value === f[i].label);
+            if (f[i].isEmpty) empties++;
+            bound.push(f[i]);
+        } else free.push(f[i]);
+    }
+    var h = "<div class='tsum'>Полей: <b>" + bound.length + "</b>" + (empties ? ", не заполнено: <b>" + empties + "</b>" : "") +
+            (free.length ? " &middot; другая жёлтая подсветка: <b>" + free.length + "</b>" : "") + "</div>";
+    h += "<button class='tbtn' onclick=\"callVBA('tool','fields')\">Обновить</button>" +
+         "<button class='tbtn warn' title='Перед отправкой договора' onclick=\"callVBA('fieldclear','" + empties + "')\">Снять подсветку полей</button>";
+    if (!f.length) return h + "<div class='empty'>В документе нет полей ClauseBuddy и жёлтой подсветки.</div>";
+    if (bound.length) h += "<div class='fsec'>Поля ClauseBuddy</div>";
+    for (i = 0; i < bound.length; i++) h += fieldRow(bound[i]);
+    if (free.length) h += "<div class='fsec'>Жёлтая подсветка без привязки (пункты, вставленные раньше, или ваши пометки)</div>";
+    for (i = 0; i < free.length; i++) h += fieldRow(free[i]);
+    return h;
+}
+function fieldRow(f) {
+    var cls = f.kind !== 'bm' ? 'free' : (f.isEmpty ? 'empty' : 'filled');
+    var label = f.kind === 'bm' ? f.label : 'текст «' + f.key + '»';
+    var h = "<div class='frow " + cls + "'><div class='flab'>" + escapeHtml(label) +
+            (f.count > 1 ? " &middot; мест: " + f.count : "") +
+            (f.variants > 1 ? " &middot; <span style='color:#b45309'>разные значения: " + f.variants + "</span>" : "") +
+            "<a href='#' onclick='goField(" + f.index + "); return false;'>показать</a></div>";
+    h += "<input class='fin' data-i='" + f.index + "' value='" + escapeHtml(f.kind === 'bm' && f.isEmpty ? '' : f.value) + "' placeholder='" + escapeHtml(f.kind === 'bm' ? f.label : '') +
+         "' onkeydown='fieldKey(event, this)' onchange='applyField(this)'>";
+    if (f.kind === 'bm') {
+        var opts = ClauseParser.parseOptions(f.key);
+        if (opts.length) {
+            h += "<div class='fopts'>";
+            for (var k = 0; k < opts.length; k++) {
+                var o = opts[k];
+                if (o.children && o.children.length) {
+                    for (var m = 0; m < o.children.length; m++) h += optLink(f.index, o.label + ' ' + o.children[m].label);
+                } else h += optLink(f.index, o.label);
+            }
+            h += "</div>";
+        }
+    }
+    return h + "</div>";
+}
+function goField(i) { var f = docFields.fields[i]; if (f) sendData('fieldgo', '-', [f.kind, f.key].join(US)); }
+function optLink(i, v) { return "<a href='#' data-i='" + i + "' data-v='" + escapeHtml(v) + "' onclick='pickFieldOpt(this); return false;'>" + escapeHtml(v) + "</a>"; }
+function pickFieldOpt(a) {
+    var i = a.getAttribute('data-i'), inputs = $('clauseInjectPoint').getElementsByTagName('input');
+    for (var k = 0; k < inputs.length; k++) if (inputs[k].getAttribute('data-i') === i) { inputs[k].value = a.getAttribute('data-v'); applyField(inputs[k]); }
+}
+function fieldKey(e, el) { var ev = e || window.event; if (ev.keyCode === 13) { if (ev.preventDefault) ev.preventDefault(); applyField(el); } }
+function applyField(el) {
+    var f = docFields.fields[parseInt(el.getAttribute('data-i'), 10)];
+    if (!f) return;
+    var v = el.value.replace(/^\s+|\s+$/g, '').replace(/[\r\n\u001f]/g, ' ');
+    var empty = (v === '');
+    if (empty) { if (f.kind !== 'bm') { showToast('Пустое значение для подсветки без привязки не подставляется.'); return; } v = f.label; }
+    if (v === f.value && f.variants <= 1) return;
+    if (el.getAttribute('data-sent') === v) return;       // Enter и потеря фокуса - одно применение
+    el.setAttribute('data-sent', v);
+    sendData('fieldapply', '-', [f.kind, f.key, v, empty ? '1' : '0'].join(US));
+}
+
+// ======================= Проверка договора =======================
+var checkData = null;
+function setCheckResult(json) {
+    try { checkData = parseJson(json); } catch (e) { checkData = { items: [] }; }
+    if (state.tool !== 'check') { state.tool = 'check'; state.similar = ''; commit(); }
+    else { renderKeepScroll = true; renderAll(); }
+}
+function checkHtml() {
+    if (!checkData) return "<div class='empty'>Проверка договора…</div>";
+    if (checkData.nodoc) return "<div class='empty'>Нет открытого документа.</div>";
+    var it = checkData.items || [], n = { ok: 0, ed: 0, old: 0, del: 0 }, i;
+    for (i = 0; i < it.length; i++) {
+        if (it[i].deleted) n.del++;
+        else { if (it[i].edited) n.ed++; if (it[i].outdated) n.old++; if (!it[i].edited && !it[i].outdated) n.ok++; }
+    }
+    var h = "<div class='tsum'>Пунктов из базы: <b>" + it.length + "</b>" +
+            (it.length ? " &middot; без изменений: <b>" + n.ok + "</b> &middot; изменены в договоре: <b>" + n.ed + "</b> &middot; в базе новая редакция: <b>" + n.old + "</b>" + (n.del ? " &middot; удалены из базы: <b>" + n.del + "</b>" : "") : "") + "</div>";
+    h += "<button class='tbtn' onclick=\"callVBA('tool','check')\">Проверить заново</button>";
+    if (!it.length) return h + "<div class='empty'>В договоре нет пунктов, вставленных из ClauseBuddy после этого обновления.<br>Связь с базой появляется у пунктов, вставленных начиная с этой версии.</div>";
+    for (i = 0; i < it.length; i++) {
+        var x = it[i], c = clauseById[x.id];
+        h += "<div class='titem'><span class='tname' onclick=\"callVBA('checkgo','" + escapeHtml(x.seq) + "')\" title='Показать в договоре'>" + escapeHtml(c ? c.name : x.name) + "</span>";
+        h += "<div class='tmeta'>";
+        if (x.deleted) h += "<span class='tstat del'>удалён из базы</span>";
+        else {
+            if (!x.edited && !x.outdated) h += "<span class='tstat ok'>как в базе</span>";
+            if (x.edited) h += "<span class='tstat ed'>изменён в договоре</span>";
+            if (x.outdated) h += "<span class='tstat old'>в базе новая редакция</span>";
+        }
+        h += (c ? escapeHtml(folderPath(c.folderId)) : '') + "</div>";
+        h += "<button class='tbtn' onclick=\"callVBA('checkgo','" + escapeHtml(x.seq) + "')\">Показать</button>";
+        if (x.edited) h += "<button class='tbtn' onclick=\"toggleDiff('d" + i + "', " + i + ", 'edited')\">Что изменено</button>";
+        if (x.outdated && c) h += "<button class='tbtn' onclick=\"toggleDiff('d" + i + "', " + i + ", 'db')\">Сравнить с базой</button>";
+        if (c) h += "<button class='tbtn' title='Выделяет пункт в договоре и открывает окно вставки - вставка заменит его редакцией из базы' onclick=\"callVBA('checkupdate','" + escapeHtml(x.seq) + "')\">Обновить из базы</button>";
+        h += "<button class='tbtn warn' title='Убрать связь с базой (текст не меняется)' onclick=\"callVBA('checkunlink','" + escapeHtml(x.seq) + "')\">Отвязать</button>";
+        h += "<div id='d" + i + "' class='diff'></div></div>";
+    }
+    return h;
+}
+function dbPlainText(c, lang) {
+    var en = (lang === 'en'), t = en ? c.titleEn : c.titleRu, body = en ? c.contentEn : c.contentRu;
+    return ((t ? t + ' ' : '') + (body || '')).replace(/<[^>]+>/g, '').replace(/\[[^\]]*\]/g, '[]');
+}
+function toggleDiff(boxId, i, kind) {
+    var box = $(boxId), x = checkData.items[i];
+    if (hasClass(box, 'show') && box.getAttribute('data-k') === kind) { removeClass(box, 'show'); refreshScrollers(); return; }
+    var a, b, title;
+    if (kind === 'edited') { a = x.stored; b = x.current; title = 'Как было вставлено → как сейчас в договоре (поля и ссылки не сравниваются):'; }
+    else { a = x.current; b = dbPlainText(clauseById[x.id], x.lang); title = 'Сейчас в договоре → редакция в базе (без номеров пунктов):'; }
+    box.innerHTML = "<span class='dl'>" + title + "</span>" + diffHtml(a, b, kind !== 'edited');
+    box.setAttribute('data-k', kind);
+    addClass(box, 'show');
+    refreshScrollers();
+}
+// Пословное сравнение (наибольшая общая подпоследовательность)
+function diffTokens(s, dropNumbers) {
+    var t = String(s || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '').split(' '), out = [];
+    for (var i = 0; i < t.length; i++) {
+        if (!t[i]) continue;
+        if (dropNumbers && /^(\d+\.)+\d*$|^[а-яіїєa-z]\)$|^[ivx]+\.$|^[*•]+$/i.test(t[i])) continue;
+        out.push(t[i]);
+    }
+    return out.slice(0, 1500);
+}
+function diffHtml(a, b, dropNumbers) {
+    var x = diffTokens(a, dropNumbers), y = diffTokens(b, dropNumbers), n = x.length, m = y.length, i, j;
+    var L = [];
+    for (i = 0; i <= n; i++) { L.push(new Array(m + 1)); for (j = 0; j <= m; j++) L[i][j] = 0; }
+    for (i = n - 1; i >= 0; i--) for (j = m - 1; j >= 0; j--)
+        L[i][j] = (x[i] === y[j]) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    var out = [], changed = false;
+    i = 0; j = 0;
+    while (i < n && j < m) {
+        if (x[i] === y[j]) { out.push(escapeHtml(x[i])); i++; j++; }
+        else if (L[i + 1][j] >= L[i][j + 1]) { out.push('<del>' + escapeHtml(x[i]) + '</del>'); i++; changed = true; }
+        else { out.push('<ins>' + escapeHtml(y[j]) + '</ins>'); j++; changed = true; }
+    }
+    while (i < n) { out.push('<del>' + escapeHtml(x[i++]) + '</del>'); changed = true; }
+    while (j < m) { out.push('<ins>' + escapeHtml(y[j++]) + '</ins>'); changed = true; }
+    return changed ? out.join(' ').replace(/<\/del> <del>/g, ' ').replace(/<\/ins> <ins>/g, ' ') : '<span class="rok">Текст совпадает.</span>';
+}
+
+// ======================= Сравнение с выделенным текстом =======================
+// compareState[id] = текст выделения в договоре (пока сравнение включено)
+var compareState = {};
+function toggleCompare(id) {
+    if (compareState[id]) { delete compareState[id]; rerenderCard(id); return; }
+    callVBA('compareclause', id);
+}
+// Ответ VBA: text = null - в договоре ничего не выделено
+function compareResult(id, text) {
+    if (text === null || text === undefined || !String(text).replace(/\s+/g, '')) {
+        showToast('Выделите в договоре текст, с которым нужно сравнить пункт, и нажмите «Сравнить» ещё раз.', 6000);
+        return;
+    }
+    compareState[id] = String(text);
+    rerenderCard(id);
+}
+function rerenderCard(id) {
+    var divs = $('clauseInjectPoint').getElementsByTagName('div'), i, c = clauseById[id];
+    if (!c) return;
+    for (i = 0; i < divs.length; i++) {
+        if (hasClass(divs[i], 'card-wrap') && divs[i].getAttribute('data-cid') === String(id)) {
+            var tmp = document.createElement('div');
+            tmp.innerHTML = cardHtml(c);
+            var nw = tmp.firstChild;
+            divs[i].parentNode.replaceChild(nw, divs[i]);
+            if (!compareState[id]) { collapseLong(nw); var q = parseQuery(state.q); highlight(nw, q.words.concat(q.phrases)); }
+            refreshScrollers();
+            return;
+        }
+    }
+}
+
+// Слова и знаки препинания по отдельности; номера пунктов в начале строк не сравниваются
+var CMP_NUM = /^\s*(?:(?:\d+\.)+\d*|\d+\)|[а-яіїєґa-z]\)|[ivxlc]+\.|[*•\-–])\s+/i;
+// Слово (с дефисом внутри: "Рахунка-фактури" - одно слово) или отдельный знак
+var CMP_W = '0-9A-Za-zА-Яа-яЁёІіЇїЄєҐґ\'’ʼ';
+var CMP_TOK = new RegExp('\\[[^\\[\\]]*\\]|[' + CMP_W + ']+(?:\\s?[-‐‑‒]\\s?[' + CMP_W + ']+)*|[^\\s' + CMP_W + ']', 'g');
+function cmpClausePlain(line) {
+    return String(line).replace(/<\/?(b|i|u|sup)>/gi, '').replace(/\[ref:\s*([^\]]*)\]/gi, '$1');
+}
+// Ключ сравнения: без регистра, все виды дефисов и апострофов одинаковы, пробелы вокруг дефиса не важны
+function cmpKey(t) {
+    return t.toLowerCase().replace(/\s?[-‐‑‒]\s?/g, '-').replace(/[’ʼ`]/g, "'");
+}
+function cmpPush(out, t, fld) { out.push({ t: t, key: cmpKey(t), fld: fld || 0 }); }
+// docKeys - слова договора: поле [Товару] сравнивается как обычный текст "Товару",
+// а поле, текста которого в договоре нет ([сума] -> 5000), совпадает с любым одним словом
+function cmpTokens(text, isClause, docKeys) {
+    var lines = String(text || '').replace(/\r/g, '').split(isClause ? '\n' : /\n|\u000b/), out = [];
+    for (var i = 0; i < lines.length; i++) {
+        var l = lines[i];
+        if (isClause && ClauseParser.isTableLine(l)) {        // строка таблицы: текст ячеек подряд
+            var cs = ClauseParser.splitCells(l), keep = [];
+            for (var z = 0; z < cs.length; z++) if (cs[z] !== '>' && cs[z] !== '^') keep.push(cs[z]);
+            l = keep.join(' ');
+        }
+        if (isClause) l = cmpClausePlain(l);
+        l = l.replace(CMP_NUM, '');
+        var m = l.match(CMP_TOK) || [];
+        if (isClause && out.length && m.length) out.push({ br: true });
+        for (var k = 0; k < m.length; k++) {
+            var t = m[k];
+            if (t.charAt(0) === '[' && isClause) {
+                var inner = t.slice(1, -1), parts = inner.indexOf('|') < 0 ? (inner.match(CMP_TOK) || []) : [], all = parts.length > 0;
+                for (var q = 0; q < parts.length; q++) if (!docKeys[cmpKey(parts[q])]) all = false;
+                if (all) { for (q = 0; q < parts.length; q++) cmpPush(out, parts[q], 1); }   // текст поля есть в договоре
+                else cmpPush(out, t, 2);                                                         // значение поля
+            } else cmpPush(out, t);
+        }
+        if (out.length > 2500) break;
+    }
+    return out;
+}
+function cmpEq(a, b) {
+    if (a.key === b.key) return true;
+    return a.fld === 2 && /[0-9A-Za-zА-Яа-яЁёІіЇїЄєҐґ]/.test(b.t);
+}
+function cmpJoin(parts) {
+    var h = '';
+    for (var i = 0; i < parts.length; i++) {
+        var t = parts[i];
+        if (i > 0 && !/^[.,;:!?)\]»”%]/.test(t.raw) && !/[(\[«“]$/.test(parts[i - 1].raw)) h += ' ';
+        h += t.html;
+    }
+    return h.replace(/<\/ins>( ?)<ins>/g, '$1').replace(/<\/del>( ?)<del>/g, '$1');
+}
+// Возвращает { html, same, total }: зелёным - есть в пункте, нет в договоре; красным - есть в договоре, нет в пункте
+function compareDiff(clauseText, docText) {
+    var B = cmpTokens(docText, false), docKeys = {}, i, j;
+    for (i = 0; i < B.length; i++) docKeys[B[i].key] = true;
+    var A = cmpTokens(clauseText, true, docKeys);
+    var x = [], pos = [];
+    for (i = 0; i < A.length; i++) if (!A[i].br) { x.push(A[i]); pos.push(i); }
+    var n = x.length, m = B.length;
+    if (n > 1500) n = 1500;
+    if (m > 1500) m = 1500;
+    // LCS (одномерные строки таблицы - экономно по памяти для IE)
+    var L = new Array(n + 1);
+    for (i = 0; i <= n; i++) { L[i] = new Array(m + 1); }
+    for (j = 0; j <= m; j++) L[n][j] = 0;
+    for (i = n - 1; i >= 0; i--) {
+        var row = L[i], nxt = L[i + 1];
+        row[m] = 0;
+        for (j = m - 1; j >= 0; j--) row[j] = cmpEq(x[i], B[j]) ? nxt[j + 1] + 1 : (nxt[j] >= row[j + 1] ? nxt[j] : row[j + 1]);
+    }
+    var lines = [[]], same = 0;
+    var ai = 0;                        // индекс в A для переноса строк
+    function emitA(k, cls) {
+        var ia = pos[k];
+        while (ai < ia) { if (A[ai].br) lines.push([]); ai++; }
+        ai = ia + 1;
+        var tok = x[k], cur = lines[lines.length - 1];
+        cur.push({ raw: tok.t, html: cls ? '<' + cls + '>' + escapeHtml(tok.t) + '</' + cls + '>' : escapeHtml(tok.t) });
+    }
+    function emitB(k) { lines[lines.length - 1].push({ raw: B[k].t, html: '<del>' + escapeHtml(B[k].t) + '</del>' }); }
+    i = 0; j = 0;
+    while (i < n && j < m) {
+        if (cmpEq(x[i], B[j]) && L[i][j] === L[i + 1][j + 1] + 1) {
+            // поле [..] совпало со значением в договоре - показываем значение договора
+            if (x[i].fld) {                  // поле - показываем текст договора
+                var ia = pos[i];
+                while (ai < ia) { if (A[ai].br) lines.push([]); ai++; }
+                ai = ia + 1;
+                lines[lines.length - 1].push({ raw: B[j].t, html: escapeHtml(B[j].t) });
+            } else emitA(i, '');
+            same++; i++; j++;
+        } else if (L[i + 1][j] >= L[i][j + 1]) { emitA(i, 'ins'); i++; }
+        else { emitB(j); j++; }
+    }
+    while (i < x.length) { emitA(i, 'ins'); i++; }
+    while (j < B.length) { emitB(j); j++; }
+    var html = '';
+    for (i = 0; i < lines.length; i++) if (lines[i].length) html += '<div class="cmp-p">' + cmpJoin(lines[i]) + '</div>';
+    return { html: html, same: same, total: Math.max(x.length, B.length) };
+}
+function compareView(c, title, body) {
+    var doc = compareState[c.id];
+    var t = String(title || '').replace(/^\s+|\s+$/g, '');
+    var r = compareDiff((t ? t + '\n' : '') + (body || ''), doc);
+    var pct = r.total ? Math.round(r.same * 100 / r.total) : 100;
+    var h = "<div class='cmp-bar'><a onclick=\"toggleCompare('" + escapeHtml(c.id) + "')\"><span class='cx'>&#10005;</span>Остановить сравнение</a>" +
+            (pct === 100 ? "<span class='cmp-same'>Текст совпадает</span>" : "совпадает " + pct + "%") +
+            "<span class='cmp-legend'><span class='li'>есть в пункте</span><span class='ld'>есть в договоре</span></span></div>";
+    var html = r.html;
+    if (t) html = html.replace('<div class="cmp-p">', '<div class="cmp-p cmp-t">');     // первая строка - заголовок
+    return h + "<div class='cmp-body'>" + html + "</div>";
+}
+
+// ======================= Отчёт по базе =======================
+var reportData = null;
+function buildReport() {
+    var r = { dups: [], refs: [], noname: [], nofolder: [], empty: [], numbering: [], attrs: [] }, i, k;
+    var cl = lib.clauses;
+    for (i = 0; i < cl.length; i++) {
+        var c = cl[i];
+        if (!String(c.name || '').replace(/\s+/g, '')) r.noname.push({ c: c });
+        if (!c.folderId || !folderById[c.folderId]) r.nofolder.push({ c: c });
+        if (!String(c.contentRu || '').replace(/\s+/g, '') && !String(c.contentEn || '').replace(/\s+/g, '')) r.empty.push({ c: c });
+        var langs = [['UK', c.contentRu], ['EN', c.contentEn]];
+        for (var L = 0; L < 2; L++) {
+            var text = langs[L][1];
+            if (!text) continue;
+            var lines = text.replace(/\r/g, '').split('\n'), nums = {}, last = '', lastAt = {}, issues = [];
+            for (k = 0; k < lines.length; k++) {
+                var p = ClauseParser.parseLine(lines[k], last, false, true);
+                if (!p || !p.rawNum || p.prefixType !== 'number' || p.isContinuation) continue;
+                last = p.rawNum;
+                var key = p.rawNum.replace(/\.$/, ''), parts = key.split('.');
+                nums[key] = true;
+                var parent = parts.slice(0, -1).join('.'), cur = parseInt(parts[parts.length - 1], 10);
+                if (parent && !nums[parent]) issues.push('нет пункта ' + parent + ' перед ' + key);
+                var expected = (lastAt[parent] || 0) + 1;
+                if (cur !== expected) issues.push((lastAt[parent] ? 'после ' + (parent ? parent + '.' : '') + lastAt[parent] : 'в начале') + ' идёт ' + key);
+                lastAt[parent] = cur;
+                for (var z in lastAt) if (lastAt.hasOwnProperty(z) && z.length > key.length && z.indexOf(key + '.') === 0) delete lastAt[z];
+            }
+            if (issues.length) r.numbering.push({ c: c, d: langs[L][0] + ': ' + issues.slice(0, 3).join('; ') + (issues.length > 3 ? '…' : '') });
+            var refs = text.match(/\[ref:\s*[^\]]*\]/gi) || [], bad = [];
+            for (k = 0; k < refs.length; k++) {
+                var tgt = refs[k].replace(/^\[ref:\s*|\]$/gi, '').replace(/\.$/, '');
+                if (!nums[tgt]) bad.push(tgt);
+            }
+            if (bad.length) r.refs.push({ c: c, d: langs[L][0] + ': нет пункта ' + bad.join(', ') });
+        }
+        for (k = 0; k < (c.attrs || []).length; k++) if (!defByName[c.attrs[k].n]) r.attrs.push({ c: c, d: 'атрибут «' + c.attrs[k].n + '» не описан в базе' });
+    }
+    // почти-дубликаты: сходство всего текста от 85%
+    var items = [];
+    for (i = 0; i < cl.length; i++) { var st = stemSet(cl[i].name + ' ' + cl[i].titleRu + ' ' + cl[i].contentRu + ' ' + cl[i].titleEn + ' ' + cl[i].contentEn); if (st.n >= 5) items.push({ c: cl[i], s: st }); }
+    items.sort(function (a, b) { return a.s.n - b.s.n; });
+    for (i = 0; i < items.length; i++) {
+        for (k = i + 1; k < items.length; k++) {
+            if (items[i].s.n / items[k].s.n < 0.74) break;          // при таком различии размера 85% недостижимо
+            var d = dice(items[i].s, items[k].s);
+            if (d >= 0.85) r.dups.push({ c: items[i].c, c2: items[k].c, d: Math.round(d * 100) + '%' });
+        }
+    }
+    r.dups.sort(function (a, b) { return parseInt(b.d, 10) - parseInt(a.d, 10); });
+    return r;
+}
+function rlink(c) { return "<a onclick=\"callVBA('editclause','" + escapeHtml(c.id) + "')\" title='Открыть в редакторе'>" + escapeHtml(c.name || '(без названия, ID ' + c.id + ')') + "</a>"; }
+function rsection(title, list, fmt) {
+    var h = "<div class='rsec'><h4>" + title + "<span class='rc'>" + list.length + "</span></h4>";
+    if (!list.length) return h + "<div class='ritem'><span class='rok'>&#10003; нет</span></div></div>";
+    for (var i = 0; i < list.length && i < 200; i++) h += "<div class='ritem'>" + fmt(list[i]) + "</div>";
+    return h + "</div>";
+}
+function reportHtml() {
+    if (!reportData) {
+        setTimeout(function () { reportData = buildReport(); renderKeepScroll = true; renderAll(); }, 30);
+        return "<div class='empty'>Анализ базы…</div>";
+    }
+    var r = reportData, total = r.dups.length + r.refs.length + r.noname.length + r.nofolder.length + r.empty.length + r.numbering.length + r.attrs.length;
+    var withPath = function (x) { return rlink(x.c) + " <span class='rd'>" + escapeHtml(folderPath(x.c.folderId)) + (x.d ? ' &middot; ' + escapeHtml(x.d) : '') + "</span>"; };
+    var h = "<div class='tsum'>" + (total ? "Найдено замечаний: <b>" + total + "</b>. Щёлкните название, чтобы открыть пункт." : "<span class='rok'>&#10003; Замечаний нет.</span>") + "</div>";
+    h += "<button class='tbtn' onclick='reportData = null; renderAll();'>Проверить заново</button>";
+    h += rsection('Почти одинаковые пункты (сходство от 85%)', r.dups, function (x) { return rlink(x.c) + " <span class='rd'>и</span> " + rlink(x.c2) + " <span class='rd'>&middot; " + x.d + "</span>"; });
+    h += rsection('Ссылки [ref:] на несуществующие пункты', r.refs, withPath);
+    h += rsection('Ошибки нумерации', r.numbering, withPath);
+    h += rsection('Без названия', r.noname, withPath);
+    h += rsection('Без папки или папка не найдена', r.nofolder, withPath);
+    h += rsection('Пустой текст', r.empty, withPath);
+    h += rsection('Неописанные атрибуты', r.attrs, withPath);
+    return h;
+}
+
+// ======================= Выбор нескольких карточек =======================
+var bulkOn = false, bulkSel = {}, bulkPick = false;
+function bulkCount() { var n = 0; for (var k in bulkSel) if (bulkSel.hasOwnProperty(k) && bulkSel[k]) n++; return n; }
+function bulkIds() { var a = []; for (var k in bulkSel) if (bulkSel.hasOwnProperty(k) && bulkSel[k] && clauseById[k]) a.push(k); return a; }
+function setBulk(on) {
+    bulkOn = !!on; bulkPick = false;
+    if (!bulkOn) bulkSel = {};
+    $('bulkToggle').checked = bulkOn;
+    removeClass($('bulkAttr'), 'show'); removeClass($('bulkHint'), 'show');
+    updateBulkBar();
+    renderKeepScroll = true; renderAll();
+}
+function updateBulkBar() { setText($('bulkCount'), 'Выбрано: ' + bulkCount()); }
+function cardHeadClick(e, id) {
+    if (!bulkOn) return;
+    var ev = e || window.event, t = ev.target || ev.srcElement;
+    if (t && (t.tagName === 'A' || t.tagName === 'INPUT')) return;
+    bulkToggle(null, id);
+}
+function bulkToggle(e, id) {
+    if (e) stop(e);
+    bulkSel[id] = !bulkSel[id];
+    var wraps = $('clauseInjectPoint').getElementsByTagName('div');
+    for (var i = 0; i < wraps.length; i++) {
+        if (wraps[i].getAttribute('data-cid') === id) {
+            toggleClass(wraps[i], 'picked', !!bulkSel[id]);
+            var cb = wraps[i].getElementsByTagName('input')[0];
+            if (cb) cb.checked = !!bulkSel[id];
+        }
+    }
+    updateBulkBar();
+}
+function bulkSelectAll() { for (var i = 0; i < shownList.length; i++) bulkSel[shownList[i].id] = true; updateBulkBar(); renderKeepScroll = true; renderAll(); }
+function bulkClear() { bulkSel = {}; updateBulkBar(); renderKeepScroll = true; renderAll(); }
+function needSelection() { if (!bulkCount()) { showToast('Сначала отметьте пункты галочками.'); return true; } return false; }
+function bulkPickFolder() {
+    if (needSelection()) return;
+    bulkPick = true;
+    if (!state.showFolders) { state.showFolders = true; renderAll(); }
+    setText($('bulkHint'), 'Щёлкните папку в дереве, куда переместить ' + bulkCount() + ' пункт(ов). Esc - отмена.');
+    addClass($('bulkHint'), 'show');
+}
+function bulkMoveTo(folderId) {
+    bulkPick = false; removeClass($('bulkHint'), 'show');
+    sendData('bulkmove', folderId, bulkIds().join(','));
+}
+function bulkDelete() { if (needSelection()) return; sendData('bulkdelete', String(bulkCount()), bulkIds().join(',')); }
+function bulkAttrOpen() {
+    if (needSelection()) return;
+    var box = $('bulkAttr');
+    if (hasClass(box, 'show')) { removeClass(box, 'show'); return; }
+    if (!lib.defs.length) { showToast('В базе нет атрибутов. Создайте атрибут в редакторе пункта.'); return; }
+    var h = "<select id='baName' onchange='bulkAttrValue()'>";
+    for (var i = 0; i < lib.defs.length; i++) h += "<option value='" + escapeHtml(lib.defs[i].name) + "'>" + escapeHtml(lib.defs[i].name) + "</option>";
+    h += "</select><span id='baVal'></span><button class='tbtn' onclick='bulkAttrApply(false)'>Проставить</button><button class='tbtn warn' onclick='bulkAttrApply(true)'>Убрать</button>";
+    box.innerHTML = h;
+    addClass(box, 'show');
+    bulkAttrValue();
+}
+function bulkAttrValue() {
+    var t = attrType($('baName').value), h;
+    if (t === 'stars') { h = "<select id='baV'>"; for (var k = 5; k >= 1; k--) h += "<option value='" + k + "'>" + new Array(k + 1).join('★') + "</option>"; h += "</select>"; }
+    else if (t === 'yesno') h = "<select id='baV'><option value='1'>Да</option><option value='0'>Нет</option></select>";
+    else h = "<input id='baV' type='text' placeholder='значение' style='width:110px'>";
+    $('baVal').innerHTML = h;
+}
+function bulkAttrApply(remove) {
+    var v = $('baV') ? $('baV').value : '';
+    if (!remove && !String(v).replace(/\s+/g, '')) { showToast('Укажите значение атрибута.'); return; }
+    sendData('bulkattr', remove ? 'remove' : 'set', [bulkIds().join(','), $('baName').value, String(v).replace(/[\r\n\u001f]/g, ' ')].join(US));
+}
+addEvent(document, 'keydown', function (e) { var ev = e || window.event; if (ev.keyCode === 27 && bulkPick) { bulkPick = false; removeClass($('bulkHint'), 'show'); } });
+// после изменения базы - убрать из выбора то, чего больше нет
+function pruneBulk() { for (var k in bulkSel) if (bulkSel.hasOwnProperty(k) && !clauseById[k]) delete bulkSel[k]; updateBulkBar(); }
+
+// ======================= Перетаскивание карточки на папку =======================
+var drag = null;     // {id, x, y, active, ghost, hint, target}
+function cardDragStart(e, id) {
+    var ev = e || window.event;
+    if (ev.button !== undefined && ev.button > 1) return;           // только левая кнопка
+    var t = ev.target || ev.srcElement;
+    while (t && t.nodeType === 1 && !hasClass(t, 'card-head')) {
+        if (t.tagName === 'A' || t.tagName === 'BUTTON') return;      // меню "..." и т.п.
+        t = t.parentNode;
+    }
+    if (t && t.nodeType === 1 && (t.tagName === 'INPUT')) return;
+    drag = { id: id, x: ev.clientX, y: ev.clientY, active: false, ghost: null, hint: null, target: null };
+    if (ev.preventDefault) ev.preventDefault();
+}
+function treeNodeAt(x, y) {
+    if (!state.showFolders) return null;
+    var box = $('treeBox').getBoundingClientRect();
+    if (x < box.left || x > box.right || y < box.top || y > box.bottom) return null;
+    var nodes = $('treeView').getElementsByTagName('span');
+    for (var i = 0; i < nodes.length; i++) {
+        if (!hasClass(nodes[i], 'tnode')) continue;
+        var r = nodes[i].getBoundingClientRect();
+        if (y >= r.top && y <= r.bottom && x >= r.left && x <= r.right) return nodes[i];
+    }
+    return null;
+}
+function setDropTarget(node) {
+    if (drag.target === node) return;
+    if (drag.target) removeClass(drag.target, 'drop-target');
+    drag.target = node;
+    if (node) addClass(node, 'drop-target');
+    var c = clauseById[drag.id];
+    var same = node && c && node.getAttribute('data-id') === c.folderId;
+    setText(drag.hint, node ? (same ? 'уже в этой папке' : 'переместить в «' + (folderById[node.getAttribute('data-id')] || {}).name + '»')
+                            : 'наведите на папку в дереве');
+}
+function autoScrollTree(y) {
+    var v = $('treeView'), r = $('treeBox').getBoundingClientRect();
+    if (y < r.top + 24 && y > r.top - 30) v.scrollTop -= 12;
+    else if (y > r.bottom - 24 && y < r.bottom + 30) v.scrollTop += 12;
+}
+addEvent(document, 'mousemove', function (e) {
+    if (!drag) return;
+    var ev = e || window.event;
+    if (!drag.active) {
+        if (Math.abs(ev.clientX - drag.x) + Math.abs(ev.clientY - drag.y) < 6) return;
+        drag.active = true;
+        closeMenus();
+        if (!state.showFolders) { state.showFolders = true; renderAll(); }     // дерево - цель перетаскивания
+        var c = clauseById[drag.id];
+        drag.ghost = document.createElement('div');
+        drag.ghost.className = 'drag-ghost';
+        setText(drag.ghost, (bulkOn && bulkSel[drag.id] && bulkCount() > 1) ? ('Пунктов: ' + bulkCount()) : (c ? (c.name || '(без названия)') : 'Пункт'));
+        drag.hint = document.createElement('span');
+        drag.hint.className = 'dg-hint';
+        drag.ghost.appendChild(drag.hint);
+        document.body.appendChild(drag.ghost);
+        addClass(document.body, 'dragging');
+    }
+    drag.ghost.style.left = (ev.clientX + 14) + 'px';
+    drag.ghost.style.top = (ev.clientY + 10) + 'px';
+    autoScrollTree(ev.clientY);
+    setDropTarget(treeNodeAt(ev.clientX, ev.clientY));
+    if (ev.preventDefault) ev.preventDefault();
+});
+addEvent(document, 'mouseup', function () {
+    if (!drag) return;
+    var d = drag;
+    drag = null;
+    if (!d.active) return;
+    if (d.target) removeClass(d.target, 'drop-target');
+    if (d.ghost && d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
+    removeClass(document.body, 'dragging');
+    if (!d.target) return;
+    var folderId = d.target.getAttribute('data-id'), c = clauseById[d.id];
+    if (bulkOn && bulkSel[d.id] && bulkCount() > 1) { bulkMoveTo(folderId); return; }
+    if (c && c.folderId === folderId) return;
+    callVBA('moveclause', d.id + '|' + folderId);
+});
+addEvent(document, 'keydown', function (e) {
+    var ev = e || window.event;
+    if (ev.keyCode === 27 && drag && drag.active) {              // Esc - отменить перетаскивание
+        if (drag.target) removeClass(drag.target, 'drop-target');
+        if (drag.ghost && drag.ghost.parentNode) drag.ghost.parentNode.removeChild(drag.ghost);
+        removeClass(document.body, 'dragging');
+        drag = null;
+    }
+});
+
+function stop(e) {
+    var ev = e || window.event;
+    if (!ev) return;
+    if (ev.stopPropagation) ev.stopPropagation(); else ev.cancelBubble = true;
+}
+function openMenu(e, btn) {
+    stop(e);
+    var m = btn.nextSibling;
+    while (m && m.nodeType !== 1) m = m.nextSibling;
+    var wasOpen = hasClass(m, 'open');
+    closeMenus();
+    if (!wasOpen) addClass(m, 'open');
+}
+function closeMenus() {
+    var all = document.getElementsByTagName('div');
+    for (var i = 0; i < all.length; i++) if (hasClass(all[i], 'dropdown')) removeClass(all[i], 'open');
+}
+addEvent(document, 'click', function () { closeMenus(); });
+addEvent(document, 'keydown', function (e) {
+    if (e.keyCode === 27 && (state.tool || state.similar)) { closeTool(); return; }
+    if (e.keyCode === 27 && state.mode === 'search' && state.q) { clearQuery(); return; }
+    if (e.altKey && e.keyCode === 37) { e.preventDefault(); goHistory(-1); }
+    if (e.altKey && e.keyCode === 39) { e.preventDefault(); goHistory(1); }
+});
+</script>
+</head>
+<body>
+
+<div id="header">
+<div class="topbar">
+    <button class="icon-btn" title="В начало (сбросить выбор и фильтры)" onclick="goHome()"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 3 2 12h3v8h5v-5h4v5h5v-8h3z" fill="#5b3fd1"/></svg></button>
+    <span id="modeLabel" class="mode-title"></span>
+    <span class="topbar-right">
+        <span id="cloudChip" class="cloud-chip" onclick="callVBA('cloudsettings','1')" title="Облачная база пунктов"></span>
+        <button id="btnTools" class="tools-btn" title="Инструменты для работы с договором и базой" onclick="openToolsMenu(event)">Инструменты <span class="chev-d"></span></button>
+        <button id="btnBack" class="icon-btn" title="Назад (Alt+&larr;)" onclick="goHistory(-1)">&#9664;</button><button id="btnFwd" class="icon-btn" title="Вперёд (Alt+&rarr;)" onclick="goHistory(1)">&#9654;</button>
+    </span>
+</div>
+
+<div id="updBar" class="upd-bar"></div>
+
+<div id="toolsMenu" class="dropdown tools-menu">
+    <a href="#" onclick="closeMenus(); callVBA('tool','similar'); return false;"><b>Похожие на выделенное</b><span>пункты базы, близкие к выделенному тексту договора</span></a>
+    <a href="#" onclick="closeMenus(); callVBA('tool','fields'); return false;"><b>Поля документа</b><span>все жёлтые поля договора - заполнить разом</span></a>
+    <a href="#" onclick="closeMenus(); callVBA('tool','check'); return false;"><b>Проверка договора</b><span>какие пункты из базы, изменены или устарели</span></a>
+    <div class="sep"></div>
+    <a href="#" onclick="closeMenus(); openTool('report'); return false;"><b>Отчёт по базе</b><span>дубликаты, битые ссылки, ошибки нумерации</span></a>
+    <div class="sep"></div>
+    <a href="#" onclick="closeMenus(); callVBA('cloudsettings','1'); return false;"><b>Подключение к базе</b><span>файл clauses.xml или облачная база Firestore</span></a>
+    <a id="menuConflicts" style="display:none" href="#" onclick="closeMenus(); callVBA('conflicts','1'); return false;"><b>Конфликты</b><span>пункты, изменённые и у вас, и в базе</span></a>
+    <a id="menuTrash" style="display:none" href="#" onclick="closeMenus(); callVBA('trash','1'); return false;"><b>Удалённые</b><span>корзина облачной базы: восстановить за 30 дней</span></a>
+    <div class="sep"></div>
+    <a href="#" onclick="closeMenus(); updateBusy('Проверка обновлений…'); callVBA('updatecheck','1'); return false;"><b>Обновления ClauseBuddy</b><span>проверить, есть ли новая версия надстройки</span></a>
+</div>
+<div id="toolHead" class="tool-head"><span id="toolTitle"></span><span id="toolSub" class="tool-sub"></span><button class="tool-close" title="Закрыть (Esc)" onclick="closeTool()">&times;</button></div>
+
+<div id="bar" class="bar">
+    <table class="bar-table"><tr>
+        <td id="qCell"><div class="qwrap"><svg class="qicon" width="15" height="15" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5" fill="none" stroke="#8a8fa3" stroke-width="2.2"/><path d="M15 15l5.5 5.5" stroke="#8a8fa3" stroke-width="2.4" stroke-linecap="round"/></svg><button id="qClear" class="qclear" title="Очистить (Esc)" onclick="clearQuery()">&times;</button><input id="q" class="search-input" type="text" autocomplete="off" placeholder='Текст для поиска  ("фраза", -исключить)' onkeyup="onQueryInput()" oninput="onQueryInput()"></div></td>
+        <td style="width:1px; white-space:nowrap; text-align:right;">
+            <select id="langSel" class="lang-select" title="Язык текста" onchange="state.lang=this.value; commit();">
+                <option value="uk">Українська</option><option value="en">English</option>
+            </select><button id="paneBtn" class="icon-btn pane-btn" title="Показать / скрыть фильтры" onclick="paneVisible=!paneVisible; renderAll();"><svg width="18" height="18" viewBox="0 0 24 24"><rect x="3" y="4" width="11" height="16" rx="1.5" fill="none" stroke="#1f6fbf" stroke-width="2"/><rect x="16" y="4" width="5" height="4" fill="#1f6fbf"/><rect x="16" y="10" width="5" height="4" fill="#1f6fbf"/><rect x="16" y="16" width="5" height="4" fill="#1f6fbf"/></svg></button>
+        </td>
+    </tr></table>
+</div>
+
+<div class="sub">
+    <span id="count"></span>
+    <select id="scopeSel" class="scope-select" title="Где искать" onchange="state.scope=this.value; commit();">
+        <option value="all">везде</option><option value="name">в названиях</option><option value="text">в тексте</option>
+    </select>
+    <span id="subRight" class="sub-right">
+        <label title="Отметить несколько пунктов: переместить, удалить, проставить атрибут"><input id="bulkToggle" type="checkbox" onclick="setBulk(this.checked)"> Выбрать</label>
+        <label title="Показывать длинные пункты целиком"><input type="checkbox" onclick="state.expandAll=this.checked; renderAll();"> Развернуть</label>
+        <label id="showFoldersLbl"><input id="showFolders" type="checkbox" onclick="state.showFolders=this.checked; commit();"> Показать папки</label>
+    </span>
+</div>
+<div id="crumbRow" class="sub" style="padding-top:0;"><span id="crumb" class="crumb"></span></div>
+
+<div id="bulkBar" class="bulk-bar">
+    <span id="bulkCount" class="bulk-count"></span>
+    <a href="#" onclick="bulkSelectAll(); return false;">все</a> &middot; <a href="#" onclick="bulkClear(); return false;">снять</a>
+    <span class="bulk-actions">
+        <button onclick="bulkPickFolder()">В папку&hellip;</button><button onclick="bulkAttrOpen()">Атрибут&hellip;</button><button class="danger" onclick="bulkDelete()">Удалить</button><button class="done" onclick="setBulk(false)">Готово</button>
+    </span>
+    <div id="bulkAttr" class="bulk-attr"></div>
+    <div id="bulkHint" class="bulk-hint"></div>
+</div>
+<div id="treeBox" class="tree-box"><div id="treeView" class="cview"></div></div>
+</div>
+<div id="toast" class="toast"></div>
+<textarea id="vbaData" style="display:none;"></textarea>
+<div id="folderMenu" class="dropdown"></div>
+
+<div id="resultsScroll" class="results-scroll"><div id="resultsView" class="cview"><div id="clauseInjectPoint"></div></div></div>
+<div id="paneScroll" class="pane-scroll"><div class="cview"><div id="filterPane"></div></div></div>
+
+</body>
+</html>

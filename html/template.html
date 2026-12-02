@@ -285,6 +285,8 @@ function initLibrary(json, mode) {
     initScrollers();
     // состояние облачной базы (панель справа получает его только по запросу)
     setTimeout(function () { if (cloudStatus.mode === 'file' && !$('cloudChip').className.match(/show/)) callVBA('cloudstatus', '1'); }, 800);
+    // панель справа: фоновая синхронизация и проверка обновлений (Application.OnTime в Word не срабатывает)
+    if (!window.cbTickTimer) window.cbTickTimer = setInterval(function () { cbSend('tick', ''); }, 5000);
     // есть ли обновление ClauseBuddy (полоса сверху)
     setTimeout(function () { callVBA('updatestatus', '1'); }, 2500);
     state.mode = (mode === 'browse') ? 'browse' : 'search';
