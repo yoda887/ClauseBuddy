@@ -75,6 +75,7 @@ End Function
 
 Public Function PaneLibraryJson() As String
     If Not Utils.GetRepository().IsReady() Then Exit Function
+    Utils.StartBackgroundTick             ' синхронизация с базой и проверка обновлений, пока открыта панель
     PaneLibraryJson = Utils.GetRepository().GetLibraryJson()
 End Function
 
@@ -98,4 +99,5 @@ Public Sub PaneCommand(ByVal command As String, ByVal argument As String)
         On Error GoTo 0
     End If
     Utils.HandleLibraryCommand LCase$(command), argument, api
+    Utils.StartBackgroundTick
 End Sub

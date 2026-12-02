@@ -1014,6 +1014,8 @@ Public Sub BackgroundTick()
                 If tickCount Mod 3 = 0 Then frm.DraftTick
         End Select
     Next frm
+    ' панель справа открыта - тоже нужна фоновая синхронизация (раньше учитывались только окна)
+    If Not active Then active = PaneShown()
     ' Облачная база: отправка правок и проверка изменений
     If CloudSync.IsCloud() Then
         CloudSync.Tick
@@ -1024,6 +1026,19 @@ Public Sub BackgroundTick()
     On Error GoTo 0
     If active Then ScheduleTick
 End Sub
+
+' Видна ли хоть одна панель ClauseBuddy справа (библиотека, редактор, вставка)
+Private Function PaneShown() As Boolean
+    Dim api As Object, k As Variant
+    On Error Resume Next
+    Set api = PaneApi()
+    If api Is Nothing Then Exit Function
+    If Val(api.Version()) < 1.2 Then Exit Function
+    For Each k In Array("search", "browse", "edit", "insert")
+        If api.PageVisible(CStr(k)) Then PaneShown = True: Exit Function
+    Next k
+    Err.Clear
+End Function
 
 ' Окно справа: от низа ленты до низа окна Word, правый край - по краю Word
 Private Sub PlaceDocked(ByVal frm As Object, ByVal areaTop As Single, ByVal areaBottom As Single, ByVal areaRight As Single)
