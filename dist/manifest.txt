@@ -1,8 +1,8 @@
-version=1.3.10
+version=1.3.11
 pane=1.4
-notes=Исправлено: панель справа сама синхронизируется с базой и проверяет обновления (раз в 5 секунд от панели; таймер Word не срабатывал).
-file=ClauseBuddy_Core.dotm|template|186655|0a066a41568c2fcf0f7bb789953f07e2c6369df2559148d3a362b79737e10844
-file=template.html|page|118103|c2ef897bbeb7391f0e22bb758022c936f78e0f9bd7a8ce71b24707dd9c9bf8d2
+notes=Исправлено: фоновая синхронизация с базой из панели справа (команда терялась).
+file=ClauseBuddy_Core.dotm|template|186655|cc03aceb41bfb1de895d2f3f2e75a5396648e354b691ce1a8fca1e860004a4f4
+file=template.html|page|118166|2d2fe58f2aa074d2c85516b49e46874d786c7981cf9a5271cf381ab18fcf3b46
 file=edit_temp.html|page|130512|4f6ea44cfc47e7d163499d36ecc18d0e56bc3c10156aac6c027f13e47544cb04
 file=insert_temp.html|page|60669|bfb42ad196b4e19b4a077d0f3d6ab9a60a24c2a4254b72f43c8e42b58859d930
 file=clause-parser.js|page|51877|19a61a77d284d670e35f8276b618025dfb224f5a58b4c06af75d7886f903a3ec
