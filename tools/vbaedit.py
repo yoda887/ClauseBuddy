@@ -108,12 +108,12 @@ def drop_refs(recs, patterns):
     if dropped: print('refs dropped:', ', '.join(dropped))
     return out
 
-def edit_dir(d, cp, should_drop, replaced=(), added=()):
+def edit_dir(d, cp, should_drop, replaced=(), added=(), classes=(), class_tpl=None):
     recs = read_records(d)
     if os.environ.get('DROP_REFS'):
         recs = drop_refs(recs, os.environ['DROP_REFS'].split('|'))
     out = bytearray(); dropped = []; kept = []
-    i = 0; count_pos = None; std_template = None
+    i = 0; count_pos = None; std_template = None; cls_template = None
     while i < len(recs):
         rid, raw, data = recs[i]
         if rid == 0x19:
@@ -128,6 +128,7 @@ def edit_dir(d, cp, should_drop, replaced=(), added=()):
                 if r == 0x21: info['type'] = 'std'
                 if r == 0x22: info['type'] = 'other'
             if info.get('type') == 'std' and std_template is None: std_template = group
+            if class_tpl and info.get('uname', name) == class_tpl: cls_template = group
             if should_drop(info.get('uname', name)):
                 dropped.append(info)
             else:
@@ -142,15 +143,16 @@ def edit_dir(d, cp, should_drop, replaced=(), added=()):
             count_pos = len(out)
         if rid == 0x10:
             for nm in added:
-                out += new_module_group(std_template, nm, cp)
-                kept.append({'name': nm, 'uname': nm, 'stream': nm, 'type': 'std', 'new': True})
+                isc = nm in classes
+                out += new_module_group(cls_template if isc else std_template, nm, cp)
+                kept.append({'name': nm, 'uname': nm, 'stream': nm, 'type': 'other' if isc else 'std', 'new': True})
         out += raw
         i += 1
     struct.pack_into('<H', out, count_pos + 6, len(kept))
     return bytes(out), kept, dropped
 
 # ---------------- PROJECT / PROJECTwm ----------------
-def edit_project(raw, cp, names, added=()):
+def edit_project(raw, cp, names, added=(), classes=()):
     lines = raw.decode(cp).split('\r\n')
     res = []
     last_mod = None
@@ -165,7 +167,7 @@ def edit_project(raw, cp, names, added=()):
         res.append(ln)
     if added:
         pos = max([i for i, l in enumerate(res) if l.split('=')[0] in ('Module', 'Document', 'Class', 'BaseClass')] or [0])
-        for k, nm in enumerate(added): res.insert(pos + 1 + k, 'Module=' + nm)
+        for k, nm in enumerate(added): res.insert(pos + 1 + k, ('Class=' if nm in classes else 'Module=') + nm)
         ws = res.index('[Workspace]') if '[Workspace]' in res else -1
         if ws >= 0:
             for k, nm in enumerate(added): res.insert(ws + 2 + k, nm + '=0, 0, 0, 0, C')
@@ -312,7 +314,9 @@ def main(src, dst, mode, names, repl_dir=None):
     for rid, raw, data in read_records(d):
         if rid == 0x47: existing.add(data.decode('utf-16le'))
     added = sorted(set(repl) - existing)
-    newdir, kept, dropped = edit_dir(d, cps, drop, set(repl), added)
+    classes = {n for n in added if b'Attribute VB_Creatable' in repl[n]}
+    class_tpl = os.environ.get('CLASS_TEMPLATE', 'ClauseModel')
+    newdir, kept, dropped = edit_dir(d, cps, drop, set(repl), added, classes, class_tpl)
     stream_to_mod = {x['stream']: x.get('uname', x['name']) for x in kept}
     missing = set(repl) - set(stream_to_mod.values())
     assert not missing, 'not in project: %s' % missing
@@ -337,7 +341,7 @@ def main(src, dst, mode, names, repl_dir=None):
         data = o.openstream('/'.join(t)).read()
         if t == ('VBA', 'dir'): data = compress(newdir)
         elif t == ('VBA', '_VBA_PROJECT'): data = b'\xCC\x61\xFF\xFF\x00\x00\x00'
-        elif t == ('PROJECT',): data = edit_project(data, cps, dnames, added)
+        elif t == ('PROJECT',): data = edit_project(data, cps, dnames, added, classes)
         elif t == ('PROJECTwm',): data = edit_projectwm(data, cps, dnames, added)
         elif len(t) == 2 and t[0] == 'VBA' and stream_to_mod.get(t[1]) in repl:
             data = compress(repl[stream_to_mod[t[1]]])

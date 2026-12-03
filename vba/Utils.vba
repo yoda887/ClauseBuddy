@@ -9,6 +9,7 @@ Private menuInstalled As Boolean     ' пункт контекстного ме�
 Private tickScheduled As Boolean     ' фоновая проверка (Application.OnTime) запланирована
 Private nextTickAt As Date           ' на когда запланирована
 Private tickCount As Long
+Private pAppEvents As Object
 Private lastAreaTop As Single, lastAreaBottom As Single, lastAreaRight As Single
 ' Поля документа: результат последнего сбора (CollectFieldSpans)
 Private fsN As Long
@@ -1036,7 +1037,10 @@ End Sub
 ' Подписка на события Word (ThisDocument) - фоновая проверка без сигнала от панели
 Public Sub HookAppEvents()
     On Error Resume Next
-    ThisDocument.HookApp
+    If pAppEvents Is Nothing Then
+        Set pAppEvents = New AppEvents
+        CoreLog "подписка на события Word" & IIf(Err.Number <> 0, ": ошибка " & Err.Number & " " & Err.Description, "")
+    End If
     Err.Clear
 End Sub
 
