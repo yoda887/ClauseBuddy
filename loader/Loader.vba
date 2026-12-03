@@ -26,6 +26,18 @@ Public Sub AutoExec()
     End If
 End Sub
 
+' Лента Word загружена (надёжнее AutoExec: AutoExec надстроек при запуске Word выполняется не всегда)
+Public Sub ClauseBuddyLoaderRibbonLoad(ribbon As Object)
+    Publish
+    WriteLog "лента загружена" & IIf(loadedCore = "", "", ", ядро уже подключено")
+    If loadedCore <> "" Then Exit Sub
+    LoadCore True
+    If loadedCore = "" Then
+        WriteLog "ядро не подключено при загрузке ленты - повтор при открытии документа"
+        ThisDocument.HookApp
+    End If
+End Sub
+
 ' Повторная попытка (вызывается из ThisDocument по первому событию Word после запуска)
 Public Sub RetryLoad()
     If retrying Then Exit Sub
