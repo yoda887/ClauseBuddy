@@ -14,9 +14,51 @@ Private Const CORE_PROJECT As String = "ClauseBuddyCore"
 Private Const KEEP_OLD As Long = 1                  ' сколько предыдущих версий ядра хранить
 
 Private loadedCore As String
+Private retrying As Boolean
 
 Public Sub AutoExec()
-    LoadCore
+    Publish
+    WriteLog "AutoExec: Word " & Application.Version & ", загрузчик " & ThisDocument.FullName
+    LoadCore True
+    If loadedCore = "" Then
+        WriteLog "ядро не подключено при запуске - повтор при открытии документа"
+        ThisDocument.HookApp
+    End If
+End Sub
+
+' Повторная попытка (вызывается из ThisDocument по первому событию Word после запуска)
+Public Sub RetryLoad()
+    If retrying Then Exit Sub
+    ThisDocument.UnhookApp
+    If loadedCore <> "" Then Exit Sub
+    retrying = True
+    WriteLog "повторная попытка"
+    LoadCore False
+    retrying = False
+End Sub
+
+' Сведения для ядра: Application.Run не всегда возвращает значения функций, поэтому через реестр
+Private Sub Publish()
+    On Error Resume Next
+    SaveSetting "ClauseBuddy", "Loader", "Version", LOADER_VERSION
+    SaveSetting "ClauseBuddy", "Loader", "Path", ThisDocument.FullName
+    SaveSetting "ClauseBuddy", "Loader", "CoreDir", CoreDir()
+    Err.Clear
+End Sub
+
+' Журнал: %LOCALAPPDATA%\ClauseBuddy\loader.log
+Private Sub WriteLog(ByVal s As String)
+    Dim d As String, f As Integer
+    On Error Resume Next
+    d = Environ$("LOCALAPPDATA") & "\ClauseBuddy"
+    If Dir$(d, vbDirectory) = "" Then MkDir d
+    If FileLen(d & "\loader.log") > 200000 Then Kill d & "\loader.log"
+    Err.Clear
+    f = FreeFile
+    Open d & "\loader.log" For Append As #f
+    Print #f, Format$(Now, "yyyy-mm-dd hh:nn:ss") & "  " & s
+    Close #f
+    Err.Clear
 End Sub
 
 Public Function LoaderVersion() As String
@@ -43,13 +85,15 @@ Public Function CorePath() As String
     CorePath = loadedCore
 End Function
 
-Private Sub LoadCore()
+Private Sub LoadCore(ByVal quiet As Boolean)
     Dim dirp As String, names As Collection, i As Long, ok As Boolean
     On Error Resume Next
     dirp = CoreDir()
     Bootstrap dirp
     Set names = SortedCores(dirp)                   ' от новой к старой
+    WriteLog "папка ядер " & dirp & ": найдено " & names.Count
     If names.Count = 0 Then
+        If quiet Then Exit Sub
         MsgBox "ClauseBuddy: не найден файл ClauseBuddy (" & CORE_PREFIX & "<версия>.dotm) в папке" & vbCrLf & _
                dirp & vbCrLf & vbCrLf & "Скопируйте его туда и перезапустите Word.", vbExclamation, "ClauseBuddy"
         Exit Sub
@@ -58,6 +102,7 @@ Private Sub LoadCore()
         If TryLoad(dirp & "\" & names(i)) Then ok = True: Exit For
     Next i
     If Not ok Then
+        If quiet Then Exit Sub
         MsgBox "ClauseBuddy: не удалось подключить ни одну версию из папки" & vbCrLf & dirp, vbExclamation, "ClauseBuddy"
         Exit Sub
     End If
@@ -80,12 +125,17 @@ Private Function TryLoad(ByVal path As String) As Boolean
         Err.Clear
         Set a = Application.AddIns.Add(FileName:=path, Install:=True)
     End If
-    If Err.Number <> 0 Then Err.Clear: Exit Function
-    If a Is Nothing Then Exit Function
-    If Not a.Installed Then Exit Function
+    If Err.Number <> 0 Then WriteLog "AddIns.Add " & path & ": ошибка " & Err.Number & " " & Err.Description: Err.Clear: Exit Function
+    If a Is Nothing Then WriteLog "AddIns.Add " & path & ": нет объекта": Exit Function
+    If Not a.Installed Then WriteLog "AddIns.Add " & path & ": не установлен": Exit Function
     loadedCore = path
     TryLoad = True
     Application.Run CORE_PROJECT & ".ClauseBuddy.AutoExec"     ' ядро само следит, чтобы не выполниться дважды
+    If Err.Number <> 0 Then
+        WriteLog "подключено " & path & ", автозапуск ядра: ошибка " & Err.Number & " " & Err.Description
+    Else
+        WriteLog "подключено " & path
+    End If
     Err.Clear
 End Function
 

@@ -84,16 +84,25 @@ End Function
 ' ---- загрузчик (ClauseBuddyLoader в STARTUP) ----
 ' Версия установленного загрузчика ("" - его нет: ядро запущено по-старому, прямо из STARTUP)
 Public Function LoaderVersion() As String
+    If Not ViaLoader() Then Exit Function
+    LoaderVersion = GetSetting("ClauseBuddy", "Loader", "Version", "")
+End Function
+
+' Ядро подключено загрузчиком (лежит не в STARTUP, а в папке ядер)
+Private Function ViaLoader() As Boolean
     On Error Resume Next
-    LoaderVersion = CStr(Application.Run("ClauseBuddyLoader.Loader.LoaderVersion"))
+    ViaLoader = (LCase$(ThisDocument.Path) <> LCase$(Application.StartupPath)) And IsCoreFile(ThisDocument.Name)
     Err.Clear
 End Function
 
 ' Файл, который заменяет новый загрузчик: сам загрузчик или (без него) это ядро в STARTUP
 Private Function LoaderFile() As String
+    Dim p As String
     On Error Resume Next
-    LoaderFile = CStr(Application.Run("ClauseBuddyLoader.Loader.LoaderPath"))
-    If LoaderFile = "" Then LoaderFile = ThisDocument.FullName
+    If ViaLoader() Then p = GetSetting("ClauseBuddy", "Loader", "Path", "")
+    If p = "" And ViaLoader() Then p = Application.StartupPath & "\ClauseBuddy_Core.dotm"
+    If p = "" Then p = ThisDocument.FullName
+    LoaderFile = p
     Err.Clear
 End Function
 
@@ -101,7 +110,8 @@ End Function
 Public Function CoreDir() As String
     Dim p As String
     On Error Resume Next
-    p = CStr(Application.Run("ClauseBuddyLoader.Loader.CoreDir"))
+    If ViaLoader() Then p = ThisDocument.Path
+    If p = "" Then p = GetSetting("ClauseBuddy", "Loader", "CoreDir", "")
     If p = "" Then p = Application.Options.DefaultFilePath(2)     ' wdUserTemplatesPath
     If Right$(p, 1) = "\" Then p = Left$(p, Len(p) - 1)
     CoreDir = p
