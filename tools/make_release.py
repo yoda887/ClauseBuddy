@@ -3,8 +3,13 @@
 import hashlib, os, shutil, sys
 ver, pane, notes = sys.argv[1], sys.argv[2], sys.argv[3]
 out = os.path.join('dist', 'v' + ver)          # файлы версии; dist/manifest.txt - последняя версия
+LOADER = '1'   # версия загрузчика (build/ClauseBuddy_Loader.dotm); менять только при изменении загрузчика
+# С 1.4.0: ClauseBuddy_Core.dotm - загрузчик (вид template: прежние версии ставят его вместо себя в STARTUP);
+# ядро ClauseBuddy_Core_<версия>.dotm - вид page (прежние версии кладут его в папку данных, оттуда его
+# забирает загрузчик; новые версии узнают ядро по имени и кладут в папку шаблонов пользователя).
 src = {
- 'ClauseBuddy_Core.dotm': ('build/ClauseBuddy_Core.dotm', 'template'),
+ 'ClauseBuddy_Core.dotm': ('build/ClauseBuddy_Loader.dotm', 'template'),
+ 'ClauseBuddy_Core_%s.dotm' % ver: ('build/ClauseBuddy_Core.dotm', 'page'),
  'template.html': ('html/template.html', 'page'),
  'edit_temp.html': ('html/edit_temp.html', 'page'),
  'insert_temp.html': ('html/insert_temp.html', 'page'),
@@ -15,7 +20,7 @@ src = {
 }
 if os.path.exists(out): shutil.rmtree(out)
 os.makedirs(out)
-lines = ['version=' + ver, 'pane=' + pane, 'notes=' + notes.replace('\n', '\\n')]
+lines = ['version=' + ver, 'pane=' + pane, 'loader=' + LOADER, 'notes=' + notes.replace('\n', '\\n')]
 for name, (path, kind) in src.items():
     data = open(path, 'rb').read()
     open(os.path.join(out, name), 'wb').write(data)

@@ -6,16 +6,22 @@
 '   version=1.3.1
 '   pane=1.2
 '   notes=Что нового (\n - перенос строки)
+'   loader=1                          (версия загрузчика)
 '   file=имя|вид|размер|sha256        (вид: template / page / pane)
+' С 1.4.0 ClauseBuddy состоит из загрузчика (ClauseBuddy_Core.dotm в STARTUP, проект ClauseBuddyLoader,
+' меняется редко) и ядра ClauseBuddy_Core_<версия>.dotm (этот проект) в папке шаблонов пользователя.
+' Ядро в manifest.txt помечено как page (прежние версии кладут его в папку данных, загрузчик забирает
+' оттуда при первом запуске); вид template - это загрузчик.
 ' Файлы читаются с raw.githubusercontent.com (без API GitHub - нет ограничения на число запросов).
 '
 ' Проверка: через 30 с после запуска Word, при открытии библиотеки и раз в CHECK_HOURS часов.
 ' Обновление (только по кнопке пользователя): файлы скачиваются и сверяются по SHA-256 из manifest.txt;
-'   страницы (HTML/JS) заменяются сразу; шаблон и панель ставятся после закрытия Word
-'   (apply.cmd ждёт выхода из Word; новая панель - в папку данных install\Pane_<версия> с pane_user.reg).
+'   страницы (HTML/JS) заменяются сразу; новое ядро - новым файлом рядом с текущим, подключается при
+'   следующем запуске Word (без скриптов и ожидания закрытия Word). Только новый загрузчик ставится
+'   по-старому: apply.cmd ждёт закрытия Word этого пользователя. Панель - install\Pane_<версия> + pane_user.reg.
 Option Explicit
 
-Public Const ADDON_VERSION As String = "1.3.12"     ' версия этого шаблона (= manifest.txt выпуска)
+Public Const ADDON_VERSION As String = "1.4.0"     ' версия этого шаблона (= manifest.txt выпуска)
 Public Const GH_REPO As String = "yoda887/ClauseBuddy"
 
 Private Const CHECK_HOURS As Long = 6
@@ -41,7 +47,7 @@ Private Declare Function BCryptDestroyHash Lib "bcrypt.dll" (ByVal hHash As Long
 
 Private lastCheck As Date
 Private haveAvail As Boolean     ' прочитан manifest.txt последней версии
-Private avVer As String, avPane As String, avNotes As String
+Private avVer As String, avPane As String, avNotes As String, avLoader As String
 Private avFiles As Collection    ' Array(имя, вид, размер, sha256)
 Private lastStep As String       ' для сообщения об ошибке: на каком шаге
 Private busy As Boolean
@@ -73,6 +79,46 @@ End Function
 Private Function NeedTemplate() As Boolean
     If Not haveAvail Then Exit Function
     NeedTemplate = (CompareVersions(avVer, ADDON_VERSION) > 0)
+End Function
+
+' ---- загрузчик (ClauseBuddyLoader в STARTUP) ----
+' Версия установленного загрузчика ("" - его нет: ядро запущено по-старому, прямо из STARTUP)
+Public Function LoaderVersion() As String
+    On Error Resume Next
+    LoaderVersion = CStr(Application.Run("ClauseBuddyLoader.Loader.LoaderVersion"))
+    Err.Clear
+End Function
+
+' Файл, который заменяет новый загрузчик: сам загрузчик или (без него) это ядро в STARTUP
+Private Function LoaderFile() As String
+    On Error Resume Next
+    LoaderFile = CStr(Application.Run("ClauseBuddyLoader.Loader.LoaderPath"))
+    If LoaderFile = "" Then LoaderFile = ThisDocument.FullName
+    Err.Clear
+End Function
+
+' Папка файлов ядра ClauseBuddy_Core_<версия>.dotm
+Public Function CoreDir() As String
+    Dim p As String
+    On Error Resume Next
+    p = CStr(Application.Run("ClauseBuddyLoader.Loader.CoreDir"))
+    If p = "" Then p = Application.Options.DefaultFilePath(2)     ' wdUserTemplatesPath
+    If Right$(p, 1) = "\" Then p = Left$(p, Len(p) - 1)
+    CoreDir = p
+    Err.Clear
+End Function
+
+Private Function IsCoreFile(ByVal fileName As String) As Boolean
+    IsCoreFile = (LCase$(fileName) Like "clausebuddy_core_*.dotm")
+End Function
+
+' Новый загрузчик нужен, если его нет (переход со старой схемы) или вышла его новая версия
+Private Function NeedLoader() As Boolean
+    Dim cur As String
+    If Not haveAvail Then Exit Function
+    cur = LoaderVersion()
+    If cur = "" Then NeedLoader = True: Exit Function
+    If avLoader <> "" Then NeedLoader = (CompareVersions(cur, avLoader) < 0)
 End Function
 
 ' Панель обновляется, только если она установлена и старше нужной
@@ -154,7 +200,7 @@ Public Function CheckNow(ByVal interactive As Boolean) As String
     If st <> 200 Then CheckNow = "Не удалось проверить обновления (HTTP " & st & ").": Exit Function
     txt = Replace(CloudSync.Utf8Text(data), vbCr, "")
     If Left$(txt, 1) = ChrW(&HFEFF) Then txt = Mid$(txt, 2)
-    Dim nVer As String, nPane As String, nNotes As String
+    Dim nVer As String, nPane As String, nNotes As String, nLoader As String
     Set files = New Collection
     lines = Split(txt, vbLf)
     For i = 0 To UBound(lines)
@@ -165,6 +211,7 @@ Public Function CheckNow(ByVal interactive As Boolean) As String
             Select Case k
                 Case "version": nVer = v
                 Case "pane": nPane = v
+                Case "loader": nLoader = v
                 Case "notes": nNotes = Replace(v, "\n", vbLf)
                 Case "file"
                     p = Split(v, "|")
@@ -176,7 +223,7 @@ Public Function CheckNow(ByVal interactive As Boolean) As String
         CheckNow = "manifest.txt последнего выпуска повреждён (нет версии)."
         Exit Function
     End If
-    avVer = nVer: avPane = nPane: avNotes = nNotes
+    avVer = nVer: avPane = nPane: avNotes = nNotes: avLoader = nLoader
     Set avFiles = files
     haveAvail = True
     If NeedTemplate() Or NeedPane() Then
@@ -266,7 +313,7 @@ Public Function ApplyUpdate() As String
     Dim fso As Object, f As Variant, data() As Byte, upd As String, stage As String, paneDir As String
     Dim wantT As Boolean, wantP As Boolean, msg As String, pagesOk As Long, pagesErr As String
     Dim staged As Collection, item As Variant, dest As String, haveTemplate As Boolean, havePane As Boolean
-    Dim e As String, fileList As Collection
+    Dim e As String, fileList As Collection, wantL As Boolean, haveCore As Boolean, coreName As String, coreOk As Boolean, coreErr As String
 
     If busy Then ApplyUpdate = "Обновление уже выполняется.": Exit Function
     busy = True
@@ -277,6 +324,7 @@ Public Function ApplyUpdate() As String
     If Not haveAvail Then ApplyUpdate = msg: GoTo Finish
     wantT = NeedTemplate()
     wantP = NeedPane()
+    wantL = wantT And NeedLoader()
     If Not wantT And Not wantP Then ApplyUpdate = msg: GoTo Finish
 
     lastStep = "папка обновления"
@@ -297,7 +345,7 @@ Public Function ApplyUpdate() As String
     Application.StatusBar = "ClauseBuddy: загрузка обновления " & avVer & "…"
     Set fileList = avFiles
     For Each f In fileList
-        If ((f(1) = "page" Or f(1) = "template") And wantT) Or (f(1) = "pane" And wantP) Then
+        If (f(1) = "page" And wantT) Or (f(1) = "template" And wantL) Or (f(1) = "pane" And wantP) Then
             lastStep = "загрузка " & f(0)
             Application.StatusBar = "ClauseBuddy: загрузка " & f(0) & "…"
             e = Download(f, data)
@@ -309,10 +357,12 @@ Public Function ApplyUpdate() As String
                 WriteBytes stage & "\" & f(0), data
                 staged.Add f
                 If f(1) = "template" Then haveTemplate = True
+                If IsCoreFile(f(0)) Then haveCore = True: coreName = f(0)
             End If
         End If
     Next f
-    If wantT And Not haveTemplate Then ApplyUpdate = "Обновление не установлено: в базе нет файла шаблона.": GoTo Finish
+    If wantT And Not haveCore Then ApplyUpdate = "Обновление не установлено: в выпуске нет файла ClauseBuddy_Core_" & avVer & ".dotm.": GoTo Finish
+    If wantL And Not haveTemplate Then ApplyUpdate = "Обновление не установлено: в выпуске нет загрузчика ClauseBuddy_Core.dotm.": GoTo Finish
     If wantP And Not fso.FileExists(paneDir & "\ClauseBuddyPane.dll") Then wantP = False
     If wantP Then
         lastStep = "файл регистрации панели"
@@ -322,7 +372,7 @@ Public Function ApplyUpdate() As String
     ' 2. Страницы - сразу в папку ClauseBuddy
     lastStep = "замена страниц"
     For Each item In staged
-        If item(1) = "page" Then
+        If item(1) = "page" And Not IsCoreFile(item(0)) Then
             dest = Utils.TemplatePath(item(0))
             On Error Resume Next
             fso.CopyFile stage & "\" & item(0), dest, True
@@ -337,23 +387,46 @@ Public Function ApplyUpdate() As String
     Next item
     Utils.ResetPageCache
 
-    ' 3. Шаблон и панель - после закрытия Word
-    lastStep = "подготовка шаблона"
+    ' 3. Ядро - новым файлом рядом с текущим: Word подключит его при следующем запуске
+    lastStep = "файл новой версии"
     If wantT Then
-        fso.CopyFile stage & "\ClauseBuddy_Core.dotm", upd & "\ClauseBuddy_Core.dotm", True
-        CloudSync.WriteTextUtf8 upd & "\pending.txt", avVer & vbCrLf & ThisDocument.FullName
+        dest = CoreDir() & "\" & coreName
+        On Error Resume Next
+        If Len(Dir$(dest, vbNormal Or vbHidden)) > 0 Then SetAttr dest, vbNormal
+        Err.Clear
+        fso.CopyFile stage & "\" & coreName, dest, True
+        If Err.Number <> 0 Then
+            coreErr = Err.Description
+        Else
+            SetAttr dest, vbHidden          ' не показывать среди личных шаблонов в "Создать"
+            coreOk = True
+        End If
+        Err.Clear
+        On Error GoTo Failed
     End If
-    lastStep = "скрипт установки"
-    If wantT Then
-        WriteApplyScript upd, wantT, False
+
+    ' 4. Загрузчик (редко: переход со старой схемы или его новая версия) - после закрытия Word
+    If wantL Then
+        lastStep = "подготовка загрузчика"
+        fso.CopyFile stage & "\ClauseBuddy_Core.dotm", upd & "\ClauseBuddy_Core.dotm", True
+        CloudSync.WriteTextUtf8 upd & "\pending.txt", "loader=" & IIf(avLoader = "", "1", avLoader) & vbCrLf & LoaderFile()
+        lastStep = "скрипт установки"
+        WriteApplyScript upd, LoaderFile()
         lastStep = "запуск скрипта"
+        On Error Resume Next
         Shell "cmd.exe /c """ & upd & "\apply.cmd""", vbHide
+        Err.Clear
+        On Error GoTo Failed
     End If
 
     msg = "Обновление " & avVer & " загружено и проверено."
     If pagesOk > 0 Then msg = msg & vbCrLf & "Страницы ClauseBuddy обновлены (" & pagesOk & ")."
     If pagesErr <> "" Then msg = msg & vbCrLf & "Не удалось заменить страницы (нет прав на папку " & Utils.DataFolder() & "?):" & pagesErr
-    If wantT Then msg = msg & vbCrLf & vbCrLf & "Закройте Word: шаблон обновится автоматически, при следующем запуске будет версия " & avVer & "."
+    If wantT And coreOk And Not wantL Then msg = msg & vbCrLf & vbCrLf & "Перезапустите Word - откроется версия " & avVer & "."
+    If wantT And coreOk And wantL Then msg = msg & vbCrLf & vbCrLf & "Закройте Word: при следующем запуске будет версия " & avVer & "." & vbCrLf & _
+        "(Один раз ставится загрузчик ClauseBuddy. Если Word открыт на удалённом рабочем столе или запуск скриптов запрещён, " & _
+        "закройте Word и замените вручную " & LoaderFile() & " файлом " & upd & "\ClauseBuddy_Core.dotm.)"
+    If wantT And Not coreOk Then msg = msg & vbCrLf & vbCrLf & "Не удалось сохранить новую версию в папку " & CoreDir() & ": " & coreErr
     If wantP Then
         msg = msg & vbCrLf & vbCrLf & "Новая панель " & avPane & " скачана в папку:" & vbCrLf & "  " & paneDir & vbCrLf & _
               "Закройте Word и дважды щёлкните в этой папке файл pane_user.reg (права администратора не нужны). " & _
@@ -418,58 +491,66 @@ Private Function Download(ByVal f As Variant, ByRef data() As Byte) As String
 End Function
 
 ' Ждёт закрытия Word, ставит шаблон, затем запускает установку панели с правами администратора
-Private Sub WriteApplyScript(ByVal upd As String, ByVal wantT As Boolean, ByVal wantP As Boolean)
-    Dim s As String, src As String, dst As String
+' Ждёт, пока закроется Word ЭТОГО пользователя (на сервере у других свои Word), и ставит загрузчик
+Private Sub WriteApplyScript(ByVal upd As String, ByVal dst As String)
+    Dim s As String, src As String
     src = upd & "\ClauseBuddy_Core.dotm"
-    dst = ThisDocument.FullName
     s = "@echo off" & vbCrLf & "chcp 65001 >nul" & vbCrLf & _
         "set ""LOG=" & upd & "\apply.log""" & vbCrLf & _
         "echo %date% %time% ждём закрытия Word >> ""%LOG%""" & vbCrLf & _
         "set /a n=0" & vbCrLf & _
         ":wait" & vbCrLf & _
-        "tasklist /FI ""IMAGENAME eq WINWORD.EXE"" 2>nul | find /I ""WINWORD.EXE"" >nul" & vbCrLf & _
+        "tasklist /FI ""IMAGENAME eq WINWORD.EXE"" /FI ""USERNAME eq %USERDOMAIN%\%USERNAME%"" 2>nul | find /I ""WINWORD.EXE"" >nul" & vbCrLf & _
         "if errorlevel 1 goto go" & vbCrLf & _
         "set /a n+=1" & vbCrLf & _
         "if %n% GEQ 8640 exit /b 1" & vbCrLf & _
         "ping -n 6 127.0.0.1 >nul" & vbCrLf & _
         "goto wait" & vbCrLf & _
         ":go" & vbCrLf & _
-        "ping -n 3 127.0.0.1 >nul" & vbCrLf
-    If wantT Then
-        s = s & "if exist """ & src & """ (" & vbCrLf & _
-            "  copy /Y """ & src & """ """ & dst & """ >nul" & vbCrLf & _
-            "  if errorlevel 1 (echo шаблон не заменён: нет доступа к """ & dst & """ >> ""%LOG%"") else (del """ & src & """ & del """ & upd & "\pending.txt"" & echo шаблон обновлён >> ""%LOG%"")" & vbCrLf & _
-            ")" & vbCrLf
-    End If
-    If wantP Then
-        s = s & "if exist """ & upd & "\pane\install_admin.cmd"" (" & vbCrLf & _
-            "  echo установка панели >> ""%LOG%""" & vbCrLf & _
-            "  powershell -NoProfile -Command ""Start-Process -FilePath '" & Replace(upd, "'", "''") & "\pane\install_admin.cmd' -Verb RunAs""" & vbCrLf & _
-            ")" & vbCrLf
-    End If
+        "ping -n 3 127.0.0.1 >nul" & vbCrLf & _
+        "if exist """ & src & """ (" & vbCrLf & _
+        "  copy /Y """ & src & """ """ & dst & """ >nul" & vbCrLf & _
+        "  if errorlevel 1 (echo загрузчик не заменён: нет доступа к """ & dst & """ >> ""%LOG%"") else (del """ & src & """ & del """ & upd & "\pending.txt"" & echo загрузчик установлен >> ""%LOG%"")" & vbCrLf & _
+        ")" & vbCrLf
     CloudSync.WriteTextUtf8 upd & "\apply.cmd", s
 End Sub
 
 ' Скачанный шаблон ещё не поставлен (Word не закрывали или нет доступа): напомнить и снова ждать
+' Скачанный загрузчик ещё не поставлен (Word не закрывали или нет доступа): напомнить и снова ждать
 Private Sub ResumePending()
-    Dim fso As Object, upd As String, txt As String, ver As String
+    Dim fso As Object, upd As String, txt As String, ver As String, dst As String, parts() As String
     On Error Resume Next
     Set fso = CreateObject("Scripting.FileSystemObject")
     upd = UpdateDir()
     If Not fso.FileExists(upd & "\pending.txt") Then Exit Sub
-    txt = CloudSync.ReadTextUtf8(upd & "\pending.txt")
-    ver = Trim$(Split(Replace(txt, vbCr, "") & vbLf, vbLf)(0))
-    If CompareVersions(ver, ADDON_VERSION) <= 0 Then
-        Kill upd & "\pending.txt"
-        Kill upd & "\ClauseBuddy_Core.dotm"
-        Exit Sub
+    txt = Replace(CloudSync.ReadTextUtf8(upd & "\pending.txt"), vbCr, "")
+    parts = Split(txt & vbLf & vbLf, vbLf)
+    ver = Trim$(parts(0))
+    If LCase$(Left$(ver, 7)) = "loader=" Then
+        ' загрузчик: уже стоит нужной версии - убрать метку
+        If LoaderVersion() <> "" And CompareVersions(LoaderVersion(), Mid$(ver, 8)) >= 0 Then
+            Kill upd & "\pending.txt"
+            Kill upd & "\ClauseBuddy_Core.dotm"
+            Exit Sub
+        End If
+        dst = Trim$(parts(1))
+        If dst = "" Then dst = LoaderFile()
+    Else
+        ' метка прежних версий (замена всего шаблона)
+        If CompareVersions(ver, ADDON_VERSION) <= 0 Or LoaderVersion() <> "" Then
+            Kill upd & "\pending.txt"
+            Kill upd & "\ClauseBuddy_Core.dotm"
+            Exit Sub
+        End If
+        dst = LoaderFile()
     End If
-    If Not fso.FileExists(upd & "\apply.cmd") Then Exit Sub
+    If Not fso.FileExists(upd & "\ClauseBuddy_Core.dotm") Then Kill upd & "\pending.txt": Exit Sub
+    WriteApplyScript upd, dst
     Shell "cmd.exe /c """ & upd & "\apply.cmd""", vbHide
-    MsgBox "Обновление ClauseBuddy " & ver & " загружено, но шаблон ещё не заменён." & vbCrLf & _
-           "Закройте Word полностью - оно установится автоматически." & vbCrLf & vbCrLf & _
-           "Если сообщение повторяется, шаблон лежит в папке без права записи:" & vbCrLf & ThisDocument.FullName & vbCrLf & _
-           "Замените его вручную файлом " & upd & "\ClauseBuddy_Core.dotm (журнал: apply.log).", vbExclamation, "ClauseBuddy"
+    MsgBox "Обновление ClauseBuddy загружено, но загрузчик ещё не заменён." & vbCrLf & _
+           "Закройте Word полностью - он установится автоматически." & vbCrLf & vbCrLf & _
+           "Если Word открыт на удалённом рабочем столе, запуск скриптов запрещён или сообщение повторяется, " & _
+           "закройте Word и замените вручную файл" & vbCrLf & dst & vbCrLf & "файлом " & upd & "\ClauseBuddy_Core.dotm (журнал: apply.log).", vbExclamation, "ClauseBuddy"
 End Sub
 
 ' ==========================================

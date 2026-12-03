@@ -25,6 +25,9 @@ End Sub
 
 ' Выполняется Word при загрузке надстройки: пункт "Добавить в ClauseBuddy" в контекстном меню
 Public Sub AutoExec()
+    Static done As Boolean                ' загрузчик вызывает явно; Word может вызвать и сам
+    If done Then Exit Sub
+    done = True
     Utils.InstallContextMenu
     AddonUpdate.ScheduleStartupCheck      ' проверка обновлений через 30 с после запуска
 End Sub
