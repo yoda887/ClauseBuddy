@@ -24,6 +24,12 @@ Public Sub CheckContractClauses()
 End Sub
 
 ' Выполняется Word при загрузке надстройки: пункт "Добавить в ClauseBuddy" в контекстном меню
+' Лента ClauseBuddy загружена - надёжная точка запуска: автозапуск (AutoExec) ядра, подключённого
+' загрузчиком при старте Word, может не выполниться
+Public Sub ClauseBuddyRibbonLoad(ribbon As Object)
+    AutoExec
+End Sub
+
 Public Sub AutoExec()
     Static done As Boolean                ' загрузчик вызывает явно; Word может вызвать и сам
     If done Then Exit Sub
