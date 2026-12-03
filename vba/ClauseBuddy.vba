@@ -28,6 +28,7 @@ Public Sub AutoExec()
     Static done As Boolean                ' загрузчик вызывает явно; Word может вызвать и сам
     If done Then Exit Sub
     done = True
+    Utils.HookAppEvents
     Utils.InstallContextMenu
     AddonUpdate.ScheduleStartupCheck      ' проверка обновлений через 30 с после запуска
 End Sub
@@ -79,6 +80,7 @@ End Function
 Public Function PaneLibraryJson() As String
     If Not Utils.GetRepository().IsReady() Then Exit Function
     Utils.StartBackgroundTick             ' синхронизация с базой и проверка обновлений, пока открыта панель
+    Utils.HookAppEvents
     PaneLibraryJson = Utils.GetRepository().GetLibraryJson()
 End Function
 

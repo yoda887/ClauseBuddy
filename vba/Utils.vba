@@ -1033,6 +1033,23 @@ Public Sub BackgroundTick()
     If active Then ScheduleTick
 End Sub
 
+' Подписка на события Word (ThisDocument) - фоновая проверка без сигнала от панели
+Public Sub HookAppEvents()
+    On Error Resume Next
+    ThisDocument.HookApp
+    Err.Clear
+End Sub
+
+' Из событий Word: не чаще раза в 5 секунд
+Public Sub EventTick()
+    Static lastAt As Double
+    On Error Resume Next
+    If Abs(Timer - lastAt) < 5 Then Exit Sub
+    lastAt = Timer
+    BackgroundTick
+    Err.Clear
+End Sub
+
 ' Видна ли хоть одна панель ClauseBuddy справа (библиотека, редактор, вставка)
 Private Function PaneShown() As Boolean
     Dim api As Object, k As Variant
