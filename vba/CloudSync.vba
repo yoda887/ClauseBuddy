@@ -991,12 +991,22 @@ Public Function SyncNow(Optional ByVal interactive As Boolean = False) As Boolea
     On Error GoTo Failed
 
     syncStage = "вход"
-    If Not EnsureToken() Then GoTo Finish
+    If Not EnsureToken() Then
+        If stState = "" Or stState = "syncing" Or stState = "ok" Then SetState "error", "Не удалось войти в базу (проверьте ключ API, email и пароль бота)"
+        GoTo Finish
+    End If
     syncStage = "локальная копия"
     EnsureMirror
-    If Not Utils.AcquireDbLock() Then GoTo Finish
+    If Not Utils.AcquireDbLock() Then
+        SetState "error", "База занята другим окном Word (файл " & Utils.DbFilePath() & ".lock) - повтор через минуту"
+        GoTo Finish
+    End If
     Set doc = LoadMirror()
-    If doc Is Nothing Then Utils.ReleaseDbLock: GoTo Finish
+    If doc Is Nothing Then
+        Utils.ReleaseDbLock
+        SetState "error", "Не удалось прочитать локальную копию базы: " & MirrorPath()
+        GoTo Finish
+    End If
     deniedCount = 0: deniedIds = ""
     syncStage = "чтение known.tsv"
     LoadKnown
