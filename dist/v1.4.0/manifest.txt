@@ -1,8 +1,8 @@
 version=1.4.0
-pane=1.4
+pane=1.4
 loader=1
-notes=Новая схема обновлений: ClauseBuddy обновляется новым файлом версии, без замены файлов при закрытом Word и без скриптов — работает и на удалённом рабочем столе. Достаточно перезапустить Word. Один раз ставится небольшой загрузчик ClauseBuddy.
-file=ClauseBuddy_Core.dotm|template|49509|03306520321ab91be87f1b464f5503b392638ea96a90261877ca5f84035c26ec
+notes=Новая схема обновлений: ClauseBuddy обновляется новым файлом версии, без замены файлов при закрытом Word и без скриптов — работает и на удалённом рабочем столе. Достаточно перезапустить Word. Один раз ставится небольшой загрузчик ClauseBuddy.
+file=ClauseBuddy_Core.dotm|template|49528|59dcf5ad3ac46094e1c6c83e360fd65b628557a6b0fa3b94167f9e2713a28122
 file=ClauseBuddy_Core_1.4.0.dotm|page|189326|2dc38f7dbc36b9a20553e5a8f267e58f30fd14b0a743df2341a227eae7546577
 file=template.html|page|118166|2d2fe58f2aa074d2c85516b49e46874d786c7981cf9a5271cf381ab18fcf3b46
 file=edit_temp.html|page|130512|4f6ea44cfc47e7d163499d36ecc18d0e56bc3c10156aac6c027f13e47544cb04
