@@ -997,6 +997,7 @@ Public Sub BackgroundTick()
     tickScheduled = False
     On Error Resume Next
     tickCount = tickCount + 1
+    If tickCount = 1 Or tickCount Mod 12 = 0 Then CoreLog "фоновая проверка " & tickCount & ", облако: " & CloudSync.IsCloud() & ", состояние: " & CloudSync.StatusText()
 
     If Application.WindowState <> wdWindowStateMinimize Then
         If GetWordWorkArea(t, b, r) Then
@@ -2084,4 +2085,19 @@ Private Sub ApplyTagFormatting(ByVal rng As Range, ByVal tag As String, ByVal is
         If isUnderline Then .Replacement.Font.Underline = wdUnderlineSingle
         .Execute Replace:=wdReplaceAll
     End With
+End Sub
+
+' Журнал ClauseBuddy: %LOCALAPPDATA%\ClauseBuddy\core.log (для диагностики фоновой синхронизации)
+Public Sub CoreLog(ByVal s As String)
+    Dim d As String, f As Integer
+    On Error Resume Next
+    d = Environ$("LOCALAPPDATA") & "\ClauseBuddy"
+    If Dir$(d, vbDirectory) = "" Then MkDir d
+    If FileLen(d & "\core.log") > 200000 Then Kill d & "\core.log"
+    Err.Clear
+    f = FreeFile
+    Open d & "\core.log" For Append As #f
+    Print #f, Format$(Now, "yyyy-mm-dd hh:nn:ss") & "  " & s
+    Close #f
+    Err.Clear
 End Sub

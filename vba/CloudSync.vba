@@ -1054,6 +1054,7 @@ Failed:
     Utils.ReleaseDbLock
 Finish:
     syncing = False
+    Utils.CoreLog "синхронизация" & IIf(interactive, " (вручную)", "") & ": " & stState & " - " & stText
     On Error Resume Next
     If changed Then Utils.NotifyDataChanged Else Utils.NotifyCloudStatus
 End Function
