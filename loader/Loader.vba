@@ -15,37 +15,49 @@ Private Const KEEP_OLD As Long = 1                  ' сколько преды�
 
 Private loadedCore As String
 Private retrying As Boolean
+Private startupTried As Boolean
+Private retries As Long
+Private Const MAX_RETRIES As Long = 5
 
+' При запуске Word подключённое ядро не получает ни макросов, ни ленты (проверено по журналу),
+' поэтому при запуске делается одна попытка, а при неудаче - повтор по первым событиям Word
+' (новый/открытый документ, переключение окна), когда Word уже запущен.
 Public Sub AutoExec()
-    Publish
-    WriteLog "AutoExec: Word " & Application.Version & ", загрузчик " & ThisDocument.FullName
-    LoadCore True
-    If loadedCore = "" Then
-        WriteLog "ядро не подключено при запуске - повтор при открытии документа"
-        ThisDocument.HookApp
-    End If
+    StartupLoad "AutoExec"
 End Sub
 
-' Лента Word загружена (надёжнее AutoExec: AutoExec надстроек при запуске Word выполняется не всегда)
 Public Sub ClauseBuddyLoaderRibbonLoad(ribbon As Object)
+    StartupLoad "лента"
+End Sub
+
+Private Sub StartupLoad(ByVal who As String)
     Publish
-    WriteLog "лента загружена" & IIf(loadedCore = "", "", ", ядро уже подключено")
-    If loadedCore <> "" Then Exit Sub
+    WriteLog who & ": Word " & Application.Version & ", загрузчик " & ThisDocument.FullName
+    If loadedCore <> "" Or startupTried Then Exit Sub
+    startupTried = True
     LoadCore True
     If loadedCore = "" Then
-        WriteLog "ядро не подключено при загрузке ленты - повтор при открытии документа"
+        WriteLog "ядро не запустилось при запуске Word - повтор при первом действии в Word"
         ThisDocument.HookApp
     End If
 End Sub
 
-' Повторная попытка (вызывается из ThisDocument по первому событию Word после запуска)
+' Подключить вручную (из окна Immediate: Application.Run "ClauseBuddyLoader.Loader.LoadNow")
+Public Sub LoadNow()
+    If loadedCore <> "" Then Exit Sub
+    WriteLog "подключение вручную"
+    LoadCore False
+End Sub
+
+' Повторная попытка (вызывается из ThisDocument по событиям Word)
 Public Sub RetryLoad()
     If retrying Then Exit Sub
-    ThisDocument.UnhookApp
-    If loadedCore <> "" Then Exit Sub
+    If loadedCore <> "" Then ThisDocument.UnhookApp: Exit Sub
     retrying = True
-    WriteLog "повторная попытка"
-    LoadCore False
+    retries = retries + 1
+    WriteLog "повторная попытка " & retries
+    LoadCore (retries < MAX_RETRIES)
+    If loadedCore <> "" Or retries >= MAX_RETRIES Then ThisDocument.UnhookApp
     retrying = False
 End Sub
 
@@ -122,14 +134,17 @@ Private Sub LoadCore(ByVal quiet As Boolean)
     Cleanup dirp, names, i
 End Sub
 
-' Подключить шаблон ядра как глобальную надстройку и запустить его автозапуск
+' Подключить шаблон ядра как глобальную надстройку и запустить его автозапуск.
+' Успех - только если макрос ядра действительно выполнился.
 Private Function TryLoad(ByVal path As String) As Boolean
     Dim a As Object, found As Boolean
     On Error Resume Next
     For Each a In Application.AddIns
         If LCase$(a.Path & "\" & a.Name) = LCase$(path) Then
             found = True
-            If Not a.Installed Then a.Installed = True
+            If a.Installed Then a.Installed = False         ' перезагрузить: при запуске Word мог подключить без макросов
+            Err.Clear
+            a.Installed = True
             Exit For
         End If
     Next a
@@ -140,15 +155,18 @@ Private Function TryLoad(ByVal path As String) As Boolean
     If Err.Number <> 0 Then WriteLog "AddIns.Add " & path & ": ошибка " & Err.Number & " " & Err.Description: Err.Clear: Exit Function
     If a Is Nothing Then WriteLog "AddIns.Add " & path & ": нет объекта": Exit Function
     If Not a.Installed Then WriteLog "AddIns.Add " & path & ": не установлен": Exit Function
-    loadedCore = path
-    TryLoad = True
+    Err.Clear
     Application.Run CORE_PROJECT & ".ClauseBuddy.AutoExec"     ' ядро само следит, чтобы не выполниться дважды
     If Err.Number <> 0 Then
-        WriteLog "подключено " & path & ", автозапуск ядра: ошибка " & Err.Number & " " & Err.Description
-    Else
-        WriteLog "подключено " & path
+        WriteLog "подключено " & path & ", но макросы ядра недоступны: " & Err.Number & " " & Err.Description
+        Err.Clear
+        a.Installed = False                                 ' следующая попытка подключит заново
+        Err.Clear
+        Exit Function
     End If
-    Err.Clear
+    loadedCore = path
+    TryLoad = True
+    WriteLog "подключено и запущено " & path
 End Function
 
 ' Убрать из списка надстроек Word прежние версии ядра (иначе список растёт с каждым обновлением)
