@@ -54,6 +54,7 @@ Private idTokenExp As Date
 Private syncing As Boolean
 Private pushRequested As Boolean
 Private lastWriteAt As Date, lastSyncAt As Date, lastAttemptAt As Date
+Private inStatusSync As Boolean
 Private stState As String          ' ok | offline | auth | error | syncing | off
 Private stText As String
 Private stPending As Long, stConflicts As Long
@@ -925,6 +926,12 @@ End Sub
 Public Function StatusJson() As String
     Dim t As String
     If Not IsCloud() Then StatusJson = "{""mode"":""file""}": Exit Function
+    ' Ещё ни одной синхронизации в этом запуске Word - выполнить сейчас, чтобы показать настоящее состояние
+    If stState = "" And Not syncing And Not inStatusSync Then
+        inStatusSync = True
+        SyncNow False
+        inStatusSync = False
+    End If
     If stState = "" Then SetState "syncing", "Подключение к базе..."
     t = IIf(lastSyncAt = 0, "", Format$(lastSyncAt, "hh:nn"))
     StatusJson = "{""mode"":""firestore"",""state"":" & JStr(stState) & ",""text"":" & JStr(stText) & _
