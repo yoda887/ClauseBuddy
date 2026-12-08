@@ -21,7 +21,7 @@
 '   по-старому: apply.cmd ждёт закрытия Word этого пользователя. Панель - install\Pane_<версия> + pane_user.reg.
 Option Explicit
 
-Public Const ADDON_VERSION As String = "1.4.1"     ' версия этого шаблона (= manifest.txt выпуска)
+Public Const ADDON_VERSION As String = "1.4.2"     ' версия этого шаблона (= manifest.txt выпуска)
 Public Const GH_REPO As String = "yoda887/ClauseBuddy"
 
 Private Const CHECK_HOURS As Long = 6
