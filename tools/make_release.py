@@ -3,7 +3,7 @@
 import hashlib, os, shutil, sys
 ver, pane, notes = sys.argv[1], sys.argv[2], sys.argv[3]
 out = os.path.join('dist', 'v' + ver)          # файлы версии; dist/manifest.txt - последняя версия
-LOADER = '1'   # версия загрузчика (build/ClauseBuddy_Loader.dotm); менять только при изменении загрузчика
+LOADER = '2'   # версия загрузчика (build/ClauseBuddy_Loader.dotm); менять только при изменении загрузчика
 # С 1.4.0: ClauseBuddy_Core.dotm - загрузчик (вид template: прежние версии ставят его вместо себя в STARTUP);
 # ядро ClauseBuddy_Core_<версия>.dotm - вид page (прежние версии кладут его в папку данных, оттуда его
 # забирает загрузчик; новые версии узнают ядро по имени и кладут в папку шаблонов пользователя).

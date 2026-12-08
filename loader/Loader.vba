@@ -8,20 +8,21 @@ Attribute VB_Name = "Loader"
 ' Откат: удалить файл новой версии - при следующем запуске подключится предыдущая.
 Option Explicit
 
-Public Const LOADER_VERSION As String = "1"
+Public Const LOADER_VERSION As String = "2"
 Private Const CORE_PREFIX As String = "ClauseBuddy_Core_"
 Private Const CORE_PROJECT As String = "ClauseBuddyCore"
 Private Const KEEP_OLD As Long = 1                  ' сколько предыдущих версий ядра хранить
 
-Private loadedCore As String
-Private retrying As Boolean
+Private loadedCore As String         ' ядро подключено и его макросы выполнились
+Private pendingCore As String        ' ядро подключено при запуске Word, макросы ещё недоступны
 Private startupTried As Boolean
+Private retrying As Boolean
 Private retries As Long
-Private Const MAX_RETRIES As Long = 5
+Private evts As Object               ' LoaderEvents: события Word для повторной попытки
 
-' При запуске Word подключённое ядро не получает ни макросов, ни ленты (проверено по журналу),
-' поэтому при запуске делается одна попытка, а при неудаче - повтор по первым событиям Word
-' (новый/открытый документ, переключение окна), когда Word уже запущен.
+' При запуске Word подключённое ядро получает макросы и ленту не сразу, а когда Word закончит запуск.
+' Поэтому ядро подключается при запуске и остаётся подключённым; его автозапуск выполняет лента ядра
+' (onLoad), а загрузчик дополнительно пробует его при первых действиях в Word.
 Public Sub AutoExec()
     StartupLoad "AutoExec"
 End Sub
@@ -32,34 +33,68 @@ End Sub
 
 Private Sub StartupLoad(ByVal who As String)
     Publish
-    WriteLog who & ": Word " & Application.Version & ", загрузчик " & ThisDocument.FullName
-    If loadedCore <> "" Or startupTried Then Exit Sub
+    WriteLog who & ": Word " & Application.Version & ", загрузчик " & LOADER_VERSION & " " & ThisDocument.FullName
+    If loadedCore <> "" Or pendingCore <> "" Or startupTried Then Exit Sub
     startupTried = True
     LoadCore True
     If loadedCore = "" Then
-        WriteLog "ядро не запустилось при запуске Word - повтор при первом действии в Word"
-        ThisDocument.HookApp
+        On Error Resume Next
+        Set evts = New LoaderEvents
+        WriteLog "повтор при первых действиях в Word" & IIf(Err.Number <> 0, ": ошибка подписки " & Err.Number & " " & Err.Description, "")
+        Err.Clear
     End If
 End Sub
 
-' Подключить вручную (из окна Immediate: Application.Run "ClauseBuddyLoader.Loader.LoadNow")
+' Подключить вручную (из окна Immediate проекта ClauseBuddyLoader: Loader.LoadNow)
 Public Sub LoadNow()
     If loadedCore <> "" Then Exit Sub
     WriteLog "подключение вручную"
+    If pendingCore <> "" Then
+        If RunCore(pendingCore, True) Then Exit Sub
+    End If
     LoadCore False
 End Sub
 
-' Повторная попытка (вызывается из ThisDocument по событиям Word)
+' Из LoaderEvents: первые действия в Word после запуска
 Public Sub RetryLoad()
-    If retrying Then Exit Sub
-    If loadedCore <> "" Then ThisDocument.UnhookApp: Exit Sub
+    If loadedCore <> "" Or retrying Or retries >= 20 Then Exit Sub
     retrying = True
     retries = retries + 1
-    WriteLog "повторная попытка " & retries
-    LoadCore (retries < MAX_RETRIES)
-    If loadedCore <> "" Or retries >= MAX_RETRIES Then ThisDocument.UnhookApp
+    If pendingCore <> "" Then
+        If Not RunCore(pendingCore, retries Mod 5 = 0) Then
+            If retries = 1 Then WriteLog "ядро ещё не готово - жду"
+        End If
+    Else
+        WriteLog "повторная попытка " & retries
+        LoadCore True
+    End If
     retrying = False
 End Sub
+
+' Запустить автозапуск подключённого ядра; reinstall - сначала переподключить надстройку
+Private Function RunCore(ByVal path As String, ByVal reinstall As Boolean) As Boolean
+    Dim a As Object
+    On Error Resume Next
+    If reinstall Then
+        Set a = FindAddIn(path)
+        If Not a Is Nothing Then a.Installed = False: Err.Clear: a.Installed = True
+        Err.Clear
+    End If
+    Application.Run CORE_PROJECT & ".ClauseBuddy.AutoExec"     ' ядро само следит, чтобы не выполниться дважды
+    If Err.Number <> 0 Then Err.Clear: Exit Function
+    loadedCore = path
+    pendingCore = ""
+    RunCore = True
+    WriteLog "ядро запущено: " & path & IIf(reinstall, " (после переподключения)", "")
+End Function
+
+Private Function FindAddIn(ByVal path As String) As Object
+    Dim a As Object
+    On Error Resume Next
+    For Each a In Application.AddIns
+        If LCase$(a.Path & "\" & a.Name) = LCase$(path) Then Set FindAddIn = a: Exit Function
+    Next a
+End Function
 
 ' Сведения для ядра: Application.Run не всегда возвращает значения функций, поэтому через реестр
 Private Sub Publish()
@@ -94,14 +129,20 @@ Public Function LoaderPath() As String
     LoaderPath = ThisDocument.FullName
 End Function
 
-' Папка ядер: папка шаблонов пользователя (по умолчанию - надёжное расположение Word)
+' Папка ядер: %APPDATA%\Microsoft\Templates - надёжное расположение Word по умолчанию.
+' (Папка шаблонов из настроек Word может указывать, например, в OneDrive\Documents - туда не кладём.)
 Public Function CoreDir() As String
+    CoreDir = Environ$("APPDATA") & "\Microsoft\Templates"
+End Function
+
+' Папка ядер загрузчика 1 (папка шаблонов из настроек Word), если отличается от CoreDir
+Private Function LegacyDir() As String
     Dim p As String
     On Error Resume Next
     p = Application.Options.DefaultFilePath(2)      ' wdUserTemplatesPath
-    If p = "" Then p = Environ$("APPDATA") & "\Microsoft\Templates"
     If Right$(p, 1) = "\" Then p = Left$(p, Len(p) - 1)
-    CoreDir = p
+    If LCase$(p) <> LCase$(CoreDir()) Then LegacyDir = p
+    Err.Clear
 End Function
 
 ' Полный путь подключённого ядра ("" - не подключено)
@@ -124,6 +165,7 @@ Private Sub LoadCore(ByVal quiet As Boolean)
     End If
     For i = 1 To names.Count
         If TryLoad(dirp & "\" & names(i)) Then ok = True: Exit For
+        If pendingCore <> "" Then ok = True: Exit For   ' подключено, макросы появятся после запуска Word
     Next i
     If Not ok Then
         If quiet Then Exit Sub
@@ -132,41 +174,47 @@ Private Sub LoadCore(ByVal quiet As Boolean)
     End If
     ForgetOthers names(i)
     Cleanup dirp, names, i
+    RemoveLegacy
+End Sub
+
+' Убрать ядра, которые загрузчик 1 положил в папку шаблонов из настроек Word (только файлы ClauseBuddy)
+Private Sub RemoveLegacy()
+    Dim d As String, f As String, lst As New Collection, x As Variant
+    On Error Resume Next
+    d = LegacyDir()
+    If d = "" Then Exit Sub
+    f = Dir$(d & "\" & CORE_PREFIX & "*.dotm", vbNormal Or vbHidden)
+    Do While f <> ""
+        If VersionOf(f) <> "" Then lst.Add f
+        f = Dir$
+    Loop
+    For Each x In lst
+        SetAttr d & "\" & x, vbNormal
+        Kill d & "\" & x
+        WriteLog "удалено старое расположение ядра: " & d & "\" & x
+    Next x
+    Err.Clear
 End Sub
 
 ' Подключить шаблон ядра как глобальную надстройку и запустить его автозапуск.
-' Успех - только если макрос ядра действительно выполнился.
+' True - ядро работает; False и pendingCore = path - подключено, но макросы ещё недоступны (запуск Word).
 Private Function TryLoad(ByVal path As String) As Boolean
-    Dim a As Object, found As Boolean
+    Dim a As Object
     On Error Resume Next
-    For Each a In Application.AddIns
-        If LCase$(a.Path & "\" & a.Name) = LCase$(path) Then
-            found = True
-            If a.Installed Then a.Installed = False         ' перезагрузить: при запуске Word мог подключить без макросов
-            Err.Clear
-            a.Installed = True
-            Exit For
-        End If
-    Next a
-    If Not found Then
+    Set a = FindAddIn(path)
+    If a Is Nothing Then
         Err.Clear
         Set a = Application.AddIns.Add(FileName:=path, Install:=True)
+    ElseIf Not a.Installed Then
+        a.Installed = True
     End If
     If Err.Number <> 0 Then WriteLog "AddIns.Add " & path & ": ошибка " & Err.Number & " " & Err.Description: Err.Clear: Exit Function
     If a Is Nothing Then WriteLog "AddIns.Add " & path & ": нет объекта": Exit Function
     If Not a.Installed Then WriteLog "AddIns.Add " & path & ": не установлен": Exit Function
     Err.Clear
-    Application.Run CORE_PROJECT & ".ClauseBuddy.AutoExec"     ' ядро само следит, чтобы не выполниться дважды
-    If Err.Number <> 0 Then
-        WriteLog "подключено " & path & ", но макросы ядра недоступны: " & Err.Number & " " & Err.Description
-        Err.Clear
-        a.Installed = False                                 ' следующая попытка подключит заново
-        Err.Clear
-        Exit Function
-    End If
-    loadedCore = path
-    TryLoad = True
-    WriteLog "подключено и запущено " & path
+    If RunCore(path, False) Then TryLoad = True: Exit Function
+    pendingCore = path
+    WriteLog "подключено " & path & ", макросы ядра появятся после запуска Word"
 End Function
 
 ' Убрать из списка надстроек Word прежние версии ядра (иначе список растёт с каждым обновлением)
@@ -200,12 +248,13 @@ Private Sub Bootstrap(ByVal dirp As String)
     Dim srcs As Variant, s As Variant, f As String, n As String
     On Error Resume Next
     If Dir$(dirp & "\" & CORE_PREFIX & "*.dotm", vbNormal Or vbHidden) <> "" Then Exit Sub
-    srcs = Array(GetSetting("ClauseBuddy", "Settings", "DataFolder", "C:\ClauseBuddy"), _
+    srcs = Array(LegacyDir(), GetSetting("ClauseBuddy", "Settings", "DataFolder", "C:\ClauseBuddy"), _
                  Environ$("LOCALAPPDATA") & "\ClauseBuddy\update", _
                  Environ$("LOCALAPPDATA") & "\ClauseBuddy\update\stage")
     For Each s In srcs
         If Right$(s, 1) = "\" Then s = Left$(s, Len(s) - 1)
-        f = Dir$(s & "\" & CORE_PREFIX & "*.dotm", vbNormal Or vbHidden)
+        f = ""
+        If s <> "" Then f = Dir$(s & "\" & CORE_PREFIX & "*.dotm", vbNormal Or vbHidden)
         Do While f <> ""
             If VersionOf(f) <> "" Then
                 n = dirp & "\" & f

@@ -21,7 +21,7 @@
 '   по-старому: apply.cmd ждёт закрытия Word этого пользователя. Панель - install\Pane_<версия> + pane_user.reg.
 Option Explicit
 
-Public Const ADDON_VERSION As String = "1.4.0"     ' версия этого шаблона (= manifest.txt выпуска)
+Public Const ADDON_VERSION As String = "1.4.1"     ' версия этого шаблона (= manifest.txt выпуска)
 Public Const GH_REPO As String = "yoda887/ClauseBuddy"
 
 Private Const CHECK_HOURS As Long = 6
@@ -106,16 +106,9 @@ Private Function LoaderFile() As String
     Err.Clear
 End Function
 
-' Папка файлов ядра ClauseBuddy_Core_<версия>.dotm
+' Папка файлов ядра ClauseBuddy_Core_<версия>.dotm (как у загрузчика 2: надёжное расположение Word по умолчанию)
 Public Function CoreDir() As String
-    Dim p As String
-    On Error Resume Next
-    If ViaLoader() Then p = ThisDocument.Path
-    If p = "" Then p = GetSetting("ClauseBuddy", "Loader", "CoreDir", "")
-    If p = "" Then p = Application.Options.DefaultFilePath(2)     ' wdUserTemplatesPath
-    If Right$(p, 1) = "\" Then p = Left$(p, Len(p) - 1)
-    CoreDir = p
-    Err.Clear
+    CoreDir = Environ$("APPDATA") & "\Microsoft\Templates"
 End Function
 
 Private Function IsCoreFile(ByVal fileName As String) As Boolean

@@ -1,7 +1,9 @@
-version=1.3.12
+version=1.4.1
 pane=1.4
-notes=Исправлено: «Compile error in hidden module» на компьютерах, где встроенный браузер Windows для окон ClauseBuddy недоступен — панель справа теперь работает и там.
-file=ClauseBuddy_Core.dotm|template|187589|356b4f606d978267b59f2d6cb3fef0944c586d134859eeb3ea39d27a62c705f1
+loader=2
+notes=Новая схема обновлений: ClauseBuddy обновляется новым файлом версии, без замены файлов при закрытом Word и без скриптов — работает и на удалённом рабочем столе. Достаточно перезапустить Word. Один раз ставится небольшой загрузчик ClauseBuddy.
+file=ClauseBuddy_Core.dotm|template|52101|1ea5d90683aa04033d50375af8e9f4f7796ec4b2c3d47a45f7896b48ee914260
+file=ClauseBuddy_Core_1.4.1.dotm|page|190912|e50c8c3b4ead164ba0091c3397db84b0a1f7264460798a70c36dae38560adb1e
 file=template.html|page|118166|2d2fe58f2aa074d2c85516b49e46874d786c7981cf9a5271cf381ab18fcf3b46
 file=edit_temp.html|page|130512|4f6ea44cfc47e7d163499d36ecc18d0e56bc3c10156aac6c027f13e47544cb04
 file=insert_temp.html|page|60669|bfb42ad196b4e19b4a077d0f3d6ab9a60a24c2a4254b72f43c8e42b58859d930
